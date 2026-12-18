@@ -7,13 +7,15 @@
     "./simulator": "./src/simulator.ts",
     "./types": "./src/types.ts",
     "./utils": "./src/utils.ts",
-    "./export": "./src/export/index.ts"
+    "./export": "./src/export/index.ts",
+    "./truth-table": "./src/truth-table.ts"
   },
   "scripts": {
     "build": "tsc --build",
     "clean": "rm -rf dist node_modules/.tmp",
     "typecheck": "bun check",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "test": "bun test"
   },
   "dependencies": {
     "@xyflow/react": "^12.10.1",
