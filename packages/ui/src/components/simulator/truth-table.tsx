@@ -3,9 +3,11 @@
 import { calculateNodeStates } from "@gately/core/simulator";
 import type { GateNodeProps } from "@gately/core/types";
 import { cn } from "@gately/core/utils";
-import type { Edge, Node } from "@xyflow/react";
+import { type Edge, type Node, useReactFlow } from "@xyflow/react";
 import { Table2, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { simulateCircuit } from "../../hooks/simulator-utils";
+import { useSettingsStore } from "../../hooks/use-settings-store";
 import { Button } from "../ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 
@@ -66,6 +68,7 @@ function Bit({ value, strong }: { value: boolean; strong?: boolean }) {
 
 export function TruthTable({ nodes, edges }: TruthTableProps) {
   const [open, setOpen] = useState(false);
+  const { getNodes, getEdges, setNodes, setEdges } = useReactFlow<Node<GateNodeProps>, Edge>();
   const cache = useRef<{ key: string; rows: TruthRow[] }>({ key: "", rows: [] });
 
   const inputs = nodes.filter((node) => INPUT_TYPES.has(node.type ?? "")).sort(byPosition);
@@ -91,6 +94,18 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
 
   const activeIndex = ready ? inputs.reduce((acc, node) => (acc << 1) | Number(node.data.state), 0) : -1;
 
+  // Set the circuit's inputs to the values of a table row.
+  const applyRow = (row: TruthRow) => {
+    const values = new Map(inputs.map((node, index) => [node.id, row.inputs[index]]));
+    const nextNodes = getNodes().map((node) => {
+      const state = values.get(node.id);
+      return state === undefined ? node : { ...node, data: { ...node.data, state } };
+    });
+    const simulated = simulateCircuit(nextNodes, getEdges(), useSettingsStore.getState().settings);
+    setNodes(simulated.nodes);
+    setEdges(simulated.edges);
+  };
+
   if (!open) {
     return (
       <Button variant="outline" size="sm" className="bg-card shadow-md" onClick={() => setOpen(true)}>
@@ -108,7 +123,7 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
       <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
         <div>
           <h2 className="text-sm font-semibold">Truth table</h2>
-          <p className="mt-1 text-xs text-muted-foreground">Updates as you edit the circuit</p>
+          <p className="mt-1 text-xs text-muted-foreground">Click a row to set the inputs</p>
         </div>
         <Button variant="ghost" size="sm" className="-mr-2 -mt-1 p-2" onClick={() => setOpen(false)} title="Close">
           <X className="h-4 w-4" />
@@ -139,7 +154,19 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
                   <TableRow
                     key={row.inputs.map(Number).join("")}
                     aria-current={active ? "true" : undefined}
-                    className={cn("transition-colors", active && "bg-primary/10 hover:bg-primary/10")}
+                    tabIndex={0}
+                    title="Set inputs to this row"
+                    onClick={() => applyRow(row)}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault();
+                        applyRow(row);
+                      }
+                    }}
+                    className={cn(
+                      "cursor-pointer outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                      active && "bg-primary/10 hover:bg-primary/10",
+                    )}
                   >
                     {row.inputs.map((value, index) => (
                       <TableCell key={inputs[index].id} className="px-2 py-1.5 text-center">
