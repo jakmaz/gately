@@ -1,5 +1,6 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
 import type { Edge, Node } from "@xyflow/react";
-import { describe, expect, it } from "vitest";
 import { calculateNodeStates } from "./simulator";
 import type { GateNodeProps } from "./types";
 
@@ -54,7 +55,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const andNode = result.find((n) => n.id === "and");
-      expect(andNode?.data.state).toBe(false);
+      assert.equal(andNode?.data.state, false);
     });
 
     it("returns true when all inputs are true", () => {
@@ -70,7 +71,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const andNode = result.find((n) => n.id === "and");
-      expect(andNode?.data.state).toBe(true);
+      assert.equal(andNode?.data.state, true);
     });
   });
 
@@ -88,7 +89,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const orNode = result.find((n) => n.id === "or");
-      expect(orNode?.data.state).toBe(false);
+      assert.equal(orNode?.data.state, false);
     });
 
     it("returns true when any input is true", () => {
@@ -104,7 +105,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const orNode = result.find((n) => n.id === "or");
-      expect(orNode?.data.state).toBe(true);
+      assert.equal(orNode?.data.state, true);
     });
   });
 
@@ -115,7 +116,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const notNode = result.find((n) => n.id === "not");
-      expect(notNode?.data.state).toBe(true);
+      assert.equal(notNode?.data.state, true);
     });
 
     it("returns false when input is true", () => {
@@ -124,7 +125,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const notNode = result.find((n) => n.id === "not");
-      expect(notNode?.data.state).toBe(false);
+      assert.equal(notNode?.data.state, false);
     });
   });
 
@@ -142,7 +143,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const nandNode = result.find((n) => n.id === "nand");
-      expect(nandNode?.data.state).toBe(true);
+      assert.equal(nandNode?.data.state, true);
     });
 
     it("returns false when all inputs are true", () => {
@@ -158,7 +159,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const nandNode = result.find((n) => n.id === "nand");
-      expect(nandNode?.data.state).toBe(false);
+      assert.equal(nandNode?.data.state, false);
     });
   });
 
@@ -176,7 +177,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const norNode = result.find((n) => n.id === "nor");
-      expect(norNode?.data.state).toBe(true);
+      assert.equal(norNode?.data.state, true);
     });
 
     it("returns false when any input is true", () => {
@@ -192,7 +193,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const norNode = result.find((n) => n.id === "nor");
-      expect(norNode?.data.state).toBe(false);
+      assert.equal(norNode?.data.state, false);
     });
   });
 
@@ -210,7 +211,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const xorNode = result.find((n) => n.id === "xor");
-      expect(xorNode?.data.state).toBe(false);
+      assert.equal(xorNode?.data.state, false);
     });
 
     it("returns true when exactly one input is true", () => {
@@ -226,7 +227,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const xorNode = result.find((n) => n.id === "xor");
-      expect(xorNode?.data.state).toBe(true);
+      assert.equal(xorNode?.data.state, true);
     });
 
     it("returns false when both inputs are true", () => {
@@ -242,7 +243,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const xorNode = result.find((n) => n.id === "xor");
-      expect(xorNode?.data.state).toBe(false);
+      assert.equal(xorNode?.data.state, false);
     });
   });
 
@@ -260,7 +261,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const xnorNode = result.find((n) => n.id === "xnor");
-      expect(xnorNode?.data.state).toBe(true);
+      assert.equal(xnorNode?.data.state, true);
     });
 
     it("returns false when inputs have different parity", () => {
@@ -276,7 +277,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const xnorNode = result.find((n) => n.id === "xnor");
-      expect(xnorNode?.data.state).toBe(false);
+      assert.equal(xnorNode?.data.state, false);
     });
   });
 
@@ -296,7 +297,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const muxNode = result.find((n) => n.id === "mux");
-      expect(muxNode?.data.state).toBe(true);
+      assert.equal(muxNode?.data.state, true);
     });
 
     it("returns B when selector is true", () => {
@@ -314,7 +315,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const muxNode = result.find((n) => n.id === "mux");
-      expect(muxNode?.data.state).toBe(false);
+      assert.equal(muxNode?.data.state, false);
     });
   });
 
@@ -332,8 +333,8 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const dmuxNode = result.find((n) => n.id === "dmux");
-      expect(dmuxNode?.data.outputs).toEqual([true, false]);
-      expect(dmuxNode?.data.state).toBe(true);
+      assert.deepEqual(dmuxNode?.data.outputs, [true, false]);
+      assert.equal(dmuxNode?.data.state, true);
     });
 
     it("outputs to Y1 when selector is true", () => {
@@ -349,8 +350,8 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const dmuxNode = result.find((n) => n.id === "dmux");
-      expect(dmuxNode?.data.outputs).toEqual([false, true]);
-      expect(dmuxNode?.data.state).toBe(true);
+      assert.deepEqual(dmuxNode?.data.outputs, [false, true]);
+      assert.equal(dmuxNode?.data.state, true);
     });
 
     it("propagates a selected output handle", () => {
@@ -371,8 +372,8 @@ describe("calculateNodeStates", () => {
       const result = calculateNodeStates(nodes, edges);
       const out0 = result.find((n) => n.id === "out0");
       const out1 = result.find((n) => n.id === "out1");
-      expect(out0?.data.state).toBe(false);
-      expect(out1?.data.state).toBe(true);
+      assert.equal(out0?.data.state, false);
+      assert.equal(out1?.data.state, true);
     });
   });
 
@@ -383,7 +384,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const outNode = result.find((n) => n.id === "out");
-      expect(outNode?.data.state).toBe(true);
+      assert.equal(outNode?.data.state, true);
     });
   });
 
@@ -394,7 +395,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const buffNode = result.find((n) => n.id === "buff");
-      expect(buffNode?.data.state).toBe(true);
+      assert.equal(buffNode?.data.state, true);
     });
   });
 
@@ -405,7 +406,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const outNode = result.find((n) => n.id === "out");
-      expect(outNode?.data.state).toBe(true);
+      assert.equal(outNode?.data.state, true);
     });
   });
 
@@ -425,7 +426,7 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const outNode = result.find((n) => n.id === "out");
-      expect(outNode?.data.state).toBe(true);
+      assert.equal(outNode?.data.state, true);
     });
   });
 
@@ -436,8 +437,8 @@ describe("calculateNodeStates", () => {
 
       const result = calculateNodeStates(nodes, edges);
       const andNode = result.find((n) => n.id === "and");
-      expect(andNode?.data.state).toBe(false);
-      expect(andNode?.data.inputs).toEqual([true, false]);
+      assert.equal(andNode?.data.state, false);
+      assert.deepEqual(andNode?.data.inputs, [true, false]);
     });
   });
 });
