@@ -1,55 +1,43 @@
 "use client";
 
-import { calculateNodeStates } from "@gately/core/simulator";
+import { copyToClipboard, downloadText } from "@gately/core/export";
+import {
+  computeRows,
+  getActiveRowIndex,
+  getTerminals,
+  minimizeExpression,
+  type TruthRow,
+  toCsv,
+  toMarkdown,
+} from "@gately/core/truth-table";
 import type { GateNodeProps } from "@gately/core/types";
 import { cn } from "@gately/core/utils";
 import { type Edge, type Node, useReactFlow } from "@xyflow/react";
-import { Table2, X } from "lucide-react";
+import { Copy, Download, Table2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { simulateCircuit } from "../../hooks/simulator-utils";
 import { useSettingsStore } from "../../hooks/use-settings-store";
 import { Button } from "../ui/button";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
+import { toast } from "../ui/toast";
 
-const MAX_INPUTS = 8;
-const INPUT_TYPES = new Set(["toggleNode", "pushNode"]);
+const MAX_INPUTS = 12;
+const MAX_EXPRESSION_INPUTS = 10;
+const ROW_HEIGHT = 33;
+const VIEWPORT_HEIGHT = 320;
+const OVERSCAN = 8;
+// Large tables only mount the rows near the scroll position.
+const VIRTUALIZE_AFTER = 64;
 
 interface TruthTableProps {
   nodes: Node<GateNodeProps>[];
   edges: Edge[];
 }
 
-interface TruthRow {
-  inputs: boolean[];
-  outputs: boolean[];
-}
-
-const byPosition = (a: Node<GateNodeProps>, b: Node<GateNodeProps>) =>
-  a.position.y - b.position.y || a.position.x - b.position.x;
-
-function buildRows(
-  nodes: Node<GateNodeProps>[],
-  edges: Edge[],
-  inputs: Node<GateNodeProps>[],
-  outputs: Node<GateNodeProps>[],
-): TruthRow[] {
-  const total = 2 ** inputs.length;
-  const rows: TruthRow[] = [];
-
-  for (let i = 0; i < total; i++) {
-    // The first input is the most significant bit, so rows count up in binary.
-    const values = inputs.map((_, index) => Boolean((i >> (inputs.length - 1 - index)) & 1));
-    const overrides = new Map(inputs.map((node, index) => [node.id, values[index]]));
-    const testNodes = nodes.map((node) => {
-      const override = overrides.get(node.id);
-      return override === undefined ? node : { ...node, data: { ...node.data, state: override } };
-    });
-    const calculated = new Map(calculateNodeStates(testNodes, edges).map((node) => [node.id, node.data.state]));
-
-    rows.push({ inputs: values, outputs: outputs.map((node) => calculated.get(node.id) ?? false) });
-  }
-
-  return rows;
+interface Computed {
+  key: string;
+  rows: TruthRow[];
+  expressions: string[] | null;
 }
 
 function Bit({ value, strong }: { value: boolean; strong?: boolean }) {
@@ -68,31 +56,45 @@ function Bit({ value, strong }: { value: boolean; strong?: boolean }) {
 
 export function TruthTable({ nodes, edges }: TruthTableProps) {
   const [open, setOpen] = useState(false);
+  const [scrollTop, setScrollTop] = useState(0);
   const { getNodes, getEdges, setNodes, setEdges } = useReactFlow<Node<GateNodeProps>, Edge>();
-  const cache = useRef<{ key: string; rows: TruthRow[] }>({ key: "", rows: [] });
+  const cache = useRef<Computed>({ key: "", rows: [], expressions: null });
 
-  const inputs = nodes.filter((node) => INPUT_TYPES.has(node.type ?? "")).sort(byPosition);
-  const outputs = nodes.filter((node) => node.type === "outputNode").sort(byPosition);
+  const terminals = getTerminals(nodes);
+  const { inputs, outputs } = terminals;
   const tooManyInputs = inputs.length > MAX_INPUTS;
   const ready = inputs.length > 0 && outputs.length > 0 && !tooManyInputs;
 
   // Rows depend on the circuit's structure, not on node positions or current toggle states,
   // so dragging gates around or flipping inputs does not recompute the table.
   let rows: TruthRow[] = [];
+  let expressions: string[] | null = null;
   if (open && ready) {
     const key = JSON.stringify([
-      inputs.map((node) => node.id),
-      outputs.map((node) => node.id),
+      inputs.map((node) => [node.id, node.data.label]),
+      outputs.map((node) => [node.id, node.data.label]),
       nodes.map((node) => [node.id, node.type]),
       edges.map((edge) => [edge.source, edge.sourceHandle, edge.target, edge.targetHandle]),
     ]);
     if (cache.current.key !== key) {
-      cache.current = { key, rows: buildRows(nodes, edges, inputs, outputs) };
+      const computed = computeRows(nodes, edges, terminals);
+      const names = inputs.map((node) => node.data.label);
+      cache.current = {
+        key,
+        rows: computed,
+        expressions:
+          inputs.length <= MAX_EXPRESSION_INPUTS
+            ? outputs.map((_, index) => minimizeExpression(computed, index, names))
+            : null,
+      };
     }
     rows = cache.current.rows;
+    expressions = cache.current.expressions;
   }
 
-  const activeIndex = ready ? inputs.reduce((acc, node) => (acc << 1) | Number(node.data.state), 0) : -1;
+  const activeIndex = ready ? getActiveRowIndex(inputs) : -1;
+  const inputLabels = inputs.map((node) => node.data.label);
+  const outputLabels = outputs.map((node) => node.data.label);
 
   // Set the circuit's inputs to the values of a table row.
   const applyRow = (row: TruthRow) => {
@@ -106,6 +108,17 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
     setEdges(simulated.edges);
   };
 
+  const copyMarkdown = async () => {
+    const copied = await copyToClipboard(toMarkdown(inputLabels, outputLabels, rows));
+    toast.add(
+      copied
+        ? { type: "success", title: "Truth table copied as Markdown" }
+        : { type: "error", title: "Failed to copy" },
+    );
+  };
+
+  const downloadCsv = () => downloadText(toCsv(inputLabels, outputLabels, rows), "truth-table.csv", "text/csv");
+
   if (!open) {
     return (
       <Button variant="outline" size="sm" className="bg-card shadow-md" onClick={() => setOpen(true)}>
@@ -115,10 +128,17 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
     );
   }
 
+  const virtual = rows.length > VIRTUALIZE_AFTER;
+  const start = virtual ? Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN) : 0;
+  const end = virtual
+    ? Math.min(rows.length, Math.ceil((scrollTop + VIEWPORT_HEIGHT) / ROW_HEIGHT) + OVERSCAN)
+    : rows.length;
+  const columns = inputs.length + outputs.length;
+
   return (
     <section
       aria-label="Truth table"
-      className="flex w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-8rem)] flex-col overflow-hidden rounded-xl border bg-card shadow-md"
+      className="flex w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-8rem)] flex-col overflow-hidden rounded-xl border bg-card shadow-md"
     >
       <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
         <div>
@@ -131,62 +151,109 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
       </div>
 
       {ready ? (
-        <div className="overflow-y-auto p-2">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                {inputs.map((node) => (
-                  <TableHead key={node.id} className="h-8 px-2 text-center text-xs">
-                    {node.data.label}
-                  </TableHead>
-                ))}
+        <>
+          <div
+            className="overflow-y-auto p-2"
+            style={{ maxHeight: VIEWPORT_HEIGHT }}
+            onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
+          >
+            <table className="w-full caption-bottom text-sm">
+              <TableHeader className="sticky top-0 z-10 bg-card">
+                <TableRow>
+                  {inputs.map((node) => (
+                    <TableHead key={node.id} className="h-8 px-2 text-center text-xs">
+                      {node.data.label}
+                    </TableHead>
+                  ))}
+                  {outputs.map((node, index) => (
+                    <TableHead key={node.id} className={cn("h-8 px-2 text-center text-xs", index === 0 && "border-l")}>
+                      {node.data.label}
+                    </TableHead>
+                  ))}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {start > 0 && (
+                  <tr style={{ height: start * ROW_HEIGHT }}>
+                    <td colSpan={columns} />
+                  </tr>
+                )}
+                {rows.slice(start, end).map((row, offset) => {
+                  const rowIndex = start + offset;
+                  const active = rowIndex === activeIndex;
+                  return (
+                    <TableRow
+                      key={rowIndex}
+                      aria-current={active ? "true" : undefined}
+                      tabIndex={0}
+                      title="Set inputs to this row"
+                      style={{ height: ROW_HEIGHT }}
+                      onClick={() => applyRow(row)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          applyRow(row);
+                        }
+                      }}
+                      className={cn(
+                        "cursor-pointer outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                        active && "bg-primary/10 hover:bg-primary/10",
+                      )}
+                    >
+                      {row.inputs.map((value, index) => (
+                        <TableCell key={inputs[index]?.id} className="px-2 py-0 text-center">
+                          <Bit value={value} />
+                        </TableCell>
+                      ))}
+                      {row.outputs.map((value, index) => (
+                        <TableCell
+                          key={outputs[index]?.id}
+                          className={cn("px-2 py-0 text-center", index === 0 && "border-l")}
+                        >
+                          <Bit value={value} strong />
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  );
+                })}
+                {end < rows.length && (
+                  <tr style={{ height: (rows.length - end) * ROW_HEIGHT }}>
+                    <td colSpan={columns} />
+                  </tr>
+                )}
+              </TableBody>
+            </table>
+          </div>
+
+          <div className="space-y-2 border-t px-4 py-3">
+            <h3 className="text-xs font-medium text-muted-foreground">Simplified expression</h3>
+            {expressions ? (
+              <ul className="space-y-1.5">
                 {outputs.map((node, index) => (
-                  <TableHead key={node.id} className={cn("h-8 px-2 text-center text-xs", index === 0 && "border-l")}>
-                    {node.data.label}
-                  </TableHead>
+                  <li key={node.id} className="font-mono text-xs leading-relaxed break-words">
+                    <span className="text-muted-foreground">{node.data.label} = </span>
+                    {expressions[index]}
+                  </li>
                 ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows.map((row, rowIndex) => {
-                const active = rowIndex === activeIndex;
-                return (
-                  <TableRow
-                    key={row.inputs.map(Number).join("")}
-                    aria-current={active ? "true" : undefined}
-                    tabIndex={0}
-                    title="Set inputs to this row"
-                    onClick={() => applyRow(row)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter" || event.key === " ") {
-                        event.preventDefault();
-                        applyRow(row);
-                      }
-                    }}
-                    className={cn(
-                      "cursor-pointer outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                      active && "bg-primary/10 hover:bg-primary/10",
-                    )}
-                  >
-                    {row.inputs.map((value, index) => (
-                      <TableCell key={inputs[index].id} className="px-2 py-1.5 text-center">
-                        <Bit value={value} />
-                      </TableCell>
-                    ))}
-                    {row.outputs.map((value, index) => (
-                      <TableCell
-                        key={outputs[index].id}
-                        className={cn("px-2 py-1.5 text-center", index === 0 && "border-l")}
-                      >
-                        <Bit value={value} strong />
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+              </ul>
+            ) : (
+              <p className="text-xs text-muted-foreground">
+                Expressions are available for up to {MAX_EXPRESSION_INPUTS} inputs.
+              </p>
+            )}
+          </div>
+
+          <div className="flex gap-2 border-t p-3">
+            <Button variant="outline" size="sm" className="flex-1" onClick={copyMarkdown}>
+              <Copy className="h-4 w-4" />
+              Copy
+            </Button>
+            <Button variant="outline" size="sm" className="flex-1" onClick={downloadCsv}>
+              <Download className="h-4 w-4" />
+              CSV
+            </Button>
+          </div>
+        </>
       ) : (
         <p className="px-4 py-6 text-center text-xs text-muted-foreground">
           {tooManyInputs
