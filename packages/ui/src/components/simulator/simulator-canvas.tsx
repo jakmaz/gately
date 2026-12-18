@@ -19,6 +19,7 @@ import { useSimulatorLogic } from "../../hooks/use-simulator-logic";
 import { nodeTypes } from "../../node-types";
 import { GRID_SIZE } from "../nodes/base/constants";
 import { Toolbar } from "./toolbar";
+import { TruthTable } from "./truth-table";
 
 export function SimulatorCanvas() {
   const hasMounted = useHasMounted();
@@ -89,6 +90,9 @@ export function SimulatorCanvas() {
       >
         <Panel position="top-left">
           <Toolbar onAddGate={onAddGate} />
+        </Panel>
+        <Panel position="top-right">
+          <TruthTable nodes={nodes} edges={edges} />
         </Panel>
         {settings.showMinimap && <MiniMap className="bg-card" />}
         {settings.showGrid && <Background gap={GRID_SIZE} size={1} color="var(--border)" />}

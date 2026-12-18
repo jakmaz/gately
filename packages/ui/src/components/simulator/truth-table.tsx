@@ -2,163 +2,171 @@
 
 import { calculateNodeStates } from "@gately/core/simulator";
 import type { GateNodeProps } from "@gately/core/types";
+import { cn } from "@gately/core/utils";
 import type { Edge, Node } from "@xyflow/react";
-import { useEffect, useState } from "react";
+import { Table2, X } from "lucide-react";
+import { useRef, useState } from "react";
 import { Button } from "../ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
+
+const MAX_INPUTS = 8;
+const INPUT_TYPES = new Set(["toggleNode", "pushNode"]);
 
 interface TruthTableProps {
   nodes: Node<GateNodeProps>[];
   edges: Edge[];
 }
 
-export function TruthTable({ nodes, edges }: TruthTableProps) {
-  const [tableData, setTableData] = useState<Array<Record<string, boolean>>>([]);
-  const [showTable, setShowTable] = useState(false);
+interface TruthRow {
+  inputs: boolean[];
+  outputs: boolean[];
+}
 
-  const toggleNodes = nodes.filter((node) => node.type === "toggleNode");
-  const outputNodes = nodes.filter((node) => node.type === "outputNode");
+const byPosition = (a: Node<GateNodeProps>, b: Node<GateNodeProps>) =>
+  a.position.y - b.position.y || a.position.x - b.position.x;
 
-  useEffect(() => {
-    // Reset table when nodes or edges change
-    setTableData([]);
-    setShowTable(false);
-  }, []);
+function buildRows(
+  nodes: Node<GateNodeProps>[],
+  edges: Edge[],
+  inputs: Node<GateNodeProps>[],
+  outputs: Node<GateNodeProps>[],
+): TruthRow[] {
+  const total = 2 ** inputs.length;
+  const rows: TruthRow[] = [];
 
-  const generateTruthTable = () => {
-    if (toggleNodes.length === 0 || outputNodes.length === 0) {
-      return;
-    }
-
-    // Generate all possible input combinations
-    const combinations = generateInputCombinations(toggleNodes.length);
-    const results: Array<Record<string, boolean>> = [];
-
-    // For each combination, calculate the output
-    combinations.forEach((combination) => {
-      // Set input node states
-      const testNodes = [...nodes];
-      toggleNodes.forEach((node, index) => {
-        const nodeIndex = testNodes.findIndex((n) => n.id === node.id);
-        if (nodeIndex !== -1) {
-          testNodes[nodeIndex] = {
-            ...testNodes[nodeIndex],
-            data: { ...testNodes[nodeIndex].data, state: combination[index] },
-          };
-        }
-      });
-
-      // Calculate the resulting states
-      const calculatedNodes = calculateNodeStates(testNodes, edges);
-
-      // Create a row for the truth table
-      const row: Record<string, boolean> = {};
-
-      // Add inputs to the row
-      toggleNodes.forEach((node, index) => {
-        row[`input_${node.id}`] = combination[index];
-      });
-
-      // Add outputs to the row
-      outputNodes.forEach((node) => {
-        const calculatedNode = calculatedNodes.find((n) => n.id === node.id);
-        row[`output_${node.id}`] = calculatedNode ? calculatedNode.data.state : false;
-      });
-
-      results.push(row);
+  for (let i = 0; i < total; i++) {
+    // The first input is the most significant bit, so rows count up in binary.
+    const values = inputs.map((_, index) => Boolean((i >> (inputs.length - 1 - index)) & 1));
+    const overrides = new Map(inputs.map((node, index) => [node.id, values[index]]));
+    const testNodes = nodes.map((node) => {
+      const override = overrides.get(node.id);
+      return override === undefined ? node : { ...node, data: { ...node.data, state: override } };
     });
+    const calculated = new Map(calculateNodeStates(testNodes, edges).map((node) => [node.id, node.data.state]));
 
-    setTableData(results);
-    setShowTable(true);
-  };
+    rows.push({ inputs: values, outputs: outputs.map((node) => calculated.get(node.id) ?? false) });
+  }
 
-  // Generate all possible combinations of input values
-  const generateInputCombinations = (count: number): boolean[][] => {
-    const totalCombinations = 2 ** count;
-    const combinations: boolean[][] = [];
+  return rows;
+}
 
-    for (let i = 0; i < totalCombinations; i++) {
-      const combination: boolean[] = [];
-      for (let j = 0; j < count; j++) {
-        // Check if the jth bit is set
-        combination.push(Boolean((i >> j) & 1));
-      }
-      combinations.push(combination);
+function Bit({ value, strong }: { value: boolean; strong?: boolean }) {
+  return (
+    <span
+      className={cn(
+        "font-mono tabular-nums",
+        value ? "text-signal-high" : "text-signal-low",
+        strong && "font-semibold",
+      )}
+    >
+      {value ? 1 : 0}
+    </span>
+  );
+}
+
+export function TruthTable({ nodes, edges }: TruthTableProps) {
+  const [open, setOpen] = useState(false);
+  const cache = useRef<{ key: string; rows: TruthRow[] }>({ key: "", rows: [] });
+
+  const inputs = nodes.filter((node) => INPUT_TYPES.has(node.type ?? "")).sort(byPosition);
+  const outputs = nodes.filter((node) => node.type === "outputNode").sort(byPosition);
+  const tooManyInputs = inputs.length > MAX_INPUTS;
+  const ready = inputs.length > 0 && outputs.length > 0 && !tooManyInputs;
+
+  // Rows depend on the circuit's structure, not on node positions or current toggle states,
+  // so dragging gates around or flipping inputs does not recompute the table.
+  let rows: TruthRow[] = [];
+  if (open && ready) {
+    const key = JSON.stringify([
+      inputs.map((node) => node.id),
+      outputs.map((node) => node.id),
+      nodes.map((node) => [node.id, node.type]),
+      edges.map((edge) => [edge.source, edge.sourceHandle, edge.target, edge.targetHandle]),
+    ]);
+    if (cache.current.key !== key) {
+      cache.current = { key, rows: buildRows(nodes, edges, inputs, outputs) };
     }
+    rows = cache.current.rows;
+  }
 
-    return combinations;
-  };
+  const activeIndex = ready ? inputs.reduce((acc, node) => (acc << 1) | Number(node.data.state), 0) : -1;
+
+  if (!open) {
+    return (
+      <Button variant="outline" size="sm" className="bg-card shadow-md" onClick={() => setOpen(true)}>
+        <Table2 className="h-4 w-4" />
+        Truth table
+      </Button>
+    );
+  }
 
   return (
-    <div className="p-2">
-      <Tabs defaultValue={showTable ? "table" : "generate"}>
-        <TabsList className="grid grid-cols-2">
-          <TabsTrigger value="generate">Generate</TabsTrigger>
-          <TabsTrigger value="table" disabled={!showTable}>
-            Truth Table
-          </TabsTrigger>
-        </TabsList>
+    <section
+      aria-label="Truth table"
+      className="flex w-72 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-8rem)] flex-col overflow-hidden rounded-xl border bg-card shadow-md"
+    >
+      <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
+        <div>
+          <h2 className="text-sm font-semibold">Truth table</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Updates as you edit the circuit</p>
+        </div>
+        <Button variant="ghost" size="sm" className="-mr-2 -mt-1 p-2" onClick={() => setOpen(false)} title="Close">
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
 
-        <TabsContent value="generate" className="py-2">
-          <div className="flex flex-col items-center gap-2">
-            <p className="text-sm text-muted-foreground">Generate a truth table for your circuit</p>
-            <Button onClick={generateTruthTable} disabled={toggleNodes.length === 0 || outputNodes.length === 0}>
-              Generate Truth Table
-            </Button>
-            {(toggleNodes.length === 0 || outputNodes.length === 0) && (
-              <p className="text-xs text-destructive mt-2">You need at least one input and one output node</p>
-            )}
-          </div>
-        </TabsContent>
-
-        <TabsContent value="table" className="min-h-[200px] max-h-[300px] overflow-auto">
-          {tableData.length > 0 && (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  {toggleNodes.map((node) => (
-                    <TableHead key={`header_input_${node.id}`} className="text-center">
-                      {node.data.label}
-                    </TableHead>
-                  ))}
-                  {outputNodes.map((node) => (
-                    <TableHead key={`header_output_${node.id}`} className="text-center">
-                      {node.data.label}
-                    </TableHead>
-                  ))}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {tableData.map((row) => {
-                  // Create stable key from input values
-                  const inputKey = toggleNodes.map((node) => (row[`input_${node.id}`] ? "1" : "0")).join("");
-                  return (
-                    <TableRow key={`row_${inputKey}`}>
-                      {toggleNodes.map((node) => (
-                        <TableCell
-                          key={`cell_input_${node.id}_${inputKey}`}
-                          className={`text-center ${row[`input_${node.id}`] ? "bg-signal-high/10" : "bg-signal-low/10"}`}
-                        >
-                          {row[`input_${node.id}`] ? "1" : "0"}
-                        </TableCell>
-                      ))}
-                      {outputNodes.map((node) => (
-                        <TableCell
-                          key={`cell_output_${node.id}_${inputKey}`}
-                          className={`text-center font-bold ${row[`output_${node.id}`] ? "bg-signal-high/20" : "bg-signal-low/20"}`}
-                        >
-                          {row[`output_${node.id}`] ? "1" : "0"}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          )}
-        </TabsContent>
-      </Tabs>
-    </div>
+      {ready ? (
+        <div className="overflow-y-auto p-2">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                {inputs.map((node) => (
+                  <TableHead key={node.id} className="h-8 px-2 text-center text-xs">
+                    {node.data.label}
+                  </TableHead>
+                ))}
+                {outputs.map((node, index) => (
+                  <TableHead key={node.id} className={cn("h-8 px-2 text-center text-xs", index === 0 && "border-l")}>
+                    {node.data.label}
+                  </TableHead>
+                ))}
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row, rowIndex) => {
+                const active = rowIndex === activeIndex;
+                return (
+                  <TableRow
+                    key={row.inputs.map(Number).join("")}
+                    aria-current={active ? "true" : undefined}
+                    className={cn("transition-colors", active && "bg-primary/10 hover:bg-primary/10")}
+                  >
+                    {row.inputs.map((value, index) => (
+                      <TableCell key={inputs[index].id} className="px-2 py-1.5 text-center">
+                        <Bit value={value} />
+                      </TableCell>
+                    ))}
+                    {row.outputs.map((value, index) => (
+                      <TableCell
+                        key={outputs[index].id}
+                        className={cn("px-2 py-1.5 text-center", index === 0 && "border-l")}
+                      >
+                        <Bit value={value} strong />
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </div>
+      ) : (
+        <p className="px-4 py-6 text-center text-xs text-muted-foreground">
+          {tooManyInputs
+            ? `Truth tables support up to ${MAX_INPUTS} inputs. This circuit has ${inputs.length}.`
+            : "Add at least one input and one output to see the truth table."}
+        </p>
+      )}
+    </section>
   );
 }
