@@ -12,6 +12,8 @@ import {
 import { LoaderCircle } from "lucide-react";
 import { useEffect } from "react";
 import { simulateCircuit } from "../../hooks/simulator-utils";
+import { useCanvasShortcuts } from "../../hooks/use-canvas-shortcuts";
+import { useCircuitHistory } from "../../hooks/use-circuit-history";
 import { useFileSystem } from "../../hooks/use-file-system";
 import { useHasMounted } from "../../hooks/use-has-mounted";
 import { useSettingsStore } from "../../hooks/use-settings-store";
@@ -28,6 +30,8 @@ export function SimulatorCanvas() {
 
   const [nodes, setNodes, onNodesChange] = useNodesState<Node<GateNodeProps>>([]);
   const [edges, setEdges, _onEdgesChange] = useEdgesState<Edge>([]);
+  const { undo, redo } = useCircuitHistory(nodes, edges, setNodes, setEdges, currentFileId);
+  useCanvasShortcuts({ undo, redo });
   const { onConnectEdge, onAddGate, onEdgesChangeWithSimulation, onDrop, onDragOver } = useSimulatorLogic(
     setNodes,
     setEdges,
@@ -86,6 +90,7 @@ export function SimulatorCanvas() {
         snapToGrid={settings.snapToGrid}
         snapGrid={[GRID_SIZE, GRID_SIZE]}
         nodeTypes={nodeTypes}
+        deleteKeyCode={["Backspace", "Delete"]}
         fitView
       >
         <Panel position="top-left">
