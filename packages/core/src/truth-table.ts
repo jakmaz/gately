@@ -34,9 +34,11 @@ export function computeRows(nodes: Node<GateNodeProps>[], edges: Edge[], termina
   for (let i = 0; i < total; i++) {
     const values = inputs.map((_, index) => Math.floor(i / 2 ** (inputs.length - 1 - index)) % 2 === 1);
     const overrides = new Map(inputs.map((node, index) => [node.id, values[index]]));
+    // Start every gate from a cleared state so rows do not depend on what the circuit last did.
     const testNodes = nodes.map((node) => {
       const override = overrides.get(node.id);
-      return override === undefined ? node : { ...node, data: { ...node.data, state: override } };
+      if (override !== undefined) return { ...node, data: { ...node.data, state: override } };
+      return { ...node, data: { ...node.data, state: false, inputs: undefined, outputs: undefined } };
     });
     const calculated = new Map(calculateNodeStates(testNodes, edges).map((node) => [node.id, node.data.state]));
 

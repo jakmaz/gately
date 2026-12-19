@@ -105,11 +105,18 @@ function evaluateGate(nodeType: string | undefined, inputs: boolean[]): Evaluati
   }
 }
 
-export function calculateNodeStates(nodes: Node<GateNodeProps>[], edges: Edge[]): Node<GateNodeProps>[] {
+// Feedback loops are resolved by re-evaluating the circuit, feeding each pass the previous outputs,
+// until nothing changes. Circuits that never settle (an inverter wired to itself) stop at the limit.
+const SETTLE_LIMIT = 64;
+
+type Previous = Map<string, Evaluation>;
+
+function evaluateCircuit(nodes: Node<GateNodeProps>[], edges: Edge[], previous: Previous) {
   const nodeById = new Map(nodes.map((node) => [node.id, node]));
   const incomingByTarget = new Map<string, IncomingEdge[]>();
   const cache = new Map<string, Evaluation>();
   const visiting = new Set<string>();
+  let usedFeedback = false;
 
   edges.forEach((edge) => {
     const incoming = incomingByTarget.get(edge.target) ?? [];
@@ -136,8 +143,10 @@ export function calculateNodeStates(nodes: Node<GateNodeProps>[], edges: Edge[])
     }
 
     if (visiting.has(nodeId)) {
+      // A wire leads back into a gate that is still being evaluated: use what it output last time.
+      usedFeedback = true;
       const inputCount = getInputCount(node.type);
-      return { state: false, inputs: Array(inputCount).fill(false), outputs: [false] };
+      return previous.get(nodeId) ?? { state: false, inputs: Array(inputCount).fill(false), outputs: [false] };
     }
 
     visiting.add(nodeId);
@@ -159,8 +168,43 @@ export function calculateNodeStates(nodes: Node<GateNodeProps>[], edges: Edge[])
     return evaluation;
   };
 
+  nodes.forEach((node) => {
+    evaluateNode(node.id);
+  });
+
+  return { results: cache, usedFeedback };
+}
+
+const sameEvaluations = (a: Previous, b: Previous) => {
+  for (const [id, evaluation] of a) {
+    const other = b.get(id);
+    if (!other || evaluation.outputs.length !== other.outputs.length) return false;
+    if (evaluation.outputs.some((value, index) => value !== other.outputs[index])) return false;
+  }
+  return true;
+};
+
+/**
+ * Evaluates the circuit. Gates remember their last outputs (`data.outputs`), so a feedback loop
+ * such as an SR latch keeps its state between calls.
+ */
+export function calculateNodeStates(nodes: Node<GateNodeProps>[], edges: Edge[]): Node<GateNodeProps>[] {
+  let previous: Previous = new Map(
+    nodes.map((node) => {
+      const outputs = node.data.outputs ?? [node.data.state];
+      return [node.id, { state: node.data.state, inputs: node.data.inputs ?? [], outputs }];
+    }),
+  );
+
+  let { results, usedFeedback } = evaluateCircuit(nodes, edges, previous);
+  for (let pass = 1; usedFeedback && pass < SETTLE_LIMIT; pass++) {
+    if (sameEvaluations(previous, results)) break;
+    previous = results;
+    ({ results, usedFeedback } = evaluateCircuit(nodes, edges, previous));
+  }
+
   return nodes.map((node) => {
-    const evaluation = evaluateNode(node.id);
+    const evaluation = results.get(node.id) ?? { state: false, inputs: [], outputs: [false] };
 
     return {
       ...node,
@@ -172,4 +216,26 @@ export function calculateNodeStates(nodes: Node<GateNodeProps>[], edges: Edge[])
       },
     };
   });
+}
+
+/** True when a wire leads back into the gate it came from, directly or through other gates. */
+export function hasFeedback(nodes: Node<GateNodeProps>[], edges: Edge[]): boolean {
+  const targets = new Map<string, string[]>();
+  edges.forEach((edge) => {
+    targets.set(edge.source, [...(targets.get(edge.source) ?? []), edge.target]);
+  });
+
+  const done = new Set<string>();
+  const active = new Set<string>();
+  const visit = (id: string): boolean => {
+    if (active.has(id)) return true;
+    if (done.has(id)) return false;
+    active.add(id);
+    const loops = (targets.get(id) ?? []).some(visit);
+    active.delete(id);
+    done.add(id);
+    return loops;
+  };
+
+  return nodes.some((node) => visit(node.id));
 }

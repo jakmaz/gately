@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Edge, Node } from "@xyflow/react";
-import { calculateNodeStates } from "./simulator";
+import { calculateNodeStates, hasFeedback } from "./simulator";
 import type { GateNodeProps } from "./types";
 
 const createToggleNode = (id: string, state: boolean): Node<GateNodeProps> => ({
@@ -440,5 +440,121 @@ describe("calculateNodeStates", () => {
       assert.equal(andNode?.data.state, false);
       assert.deepEqual(andNode?.data.inputs, [true, false]);
     });
+  });
+});
+
+describe("feedback loops", () => {
+  const latch = (set: boolean, reset: boolean) => [
+    createToggleNode("set", set),
+    createToggleNode("reset", reset),
+    createGateNode("q", "norGate"),
+    createGateNode("qbar", "norGate"),
+    createOutputNode("out"),
+  ];
+  const latchEdges: Edge[] = [
+    createEdge("reset", "q", undefined, "input-0"),
+    createEdge("qbar", "q", undefined, "input-1"),
+    createEdge("set", "qbar", undefined, "input-0"),
+    createEdge("q", "qbar", undefined, "input-1"),
+    createEdge("q", "out"),
+  ];
+
+  const withInputs = (nodes: Node<GateNodeProps>[], set: boolean, reset: boolean) =>
+    nodes.map((node) =>
+      node.id === "set"
+        ? { ...node, data: { ...node.data, state: set } }
+        : node.id === "reset"
+          ? { ...node, data: { ...node.data, state: reset } }
+          : node,
+    );
+  const outputOf = (nodes: Node<GateNodeProps>[]) => nodes.find((node) => node.id === "out")?.data.state;
+
+  it("holds state in an SR latch built from two NOR gates", () => {
+    let nodes = calculateNodeStates(latch(true, false), latchEdges);
+    assert.equal(outputOf(nodes), true, "set");
+
+    nodes = calculateNodeStates(withInputs(nodes, false, false), latchEdges);
+    assert.equal(outputOf(nodes), true, "hold after set");
+
+    nodes = calculateNodeStates(withInputs(nodes, false, true), latchEdges);
+    assert.equal(outputOf(nodes), false, "reset");
+
+    nodes = calculateNodeStates(withInputs(nodes, false, false), latchEdges);
+    assert.equal(outputOf(nodes), false, "hold after reset");
+
+    nodes = calculateNodeStates(withInputs(nodes, true, false), latchEdges);
+    assert.equal(outputOf(nodes), true, "set again");
+  });
+
+  it("keeps the two latch outputs complementary", () => {
+    const nodes = calculateNodeStates(latch(true, false), latchEdges);
+    const q = nodes.find((node) => node.id === "q")?.data.state;
+    const qbar = nodes.find((node) => node.id === "qbar")?.data.state;
+    assert.equal(q, true);
+    assert.equal(qbar, false);
+  });
+
+  it("terminates for a loop that never settles", () => {
+    const nodes = [createGateNode("not", "notGate")];
+    const edges = [createEdge("not", "not", undefined, "input-0")];
+    const result = calculateNodeStates(nodes, edges);
+    assert.equal(result.length, 1);
+  });
+
+  it("detects feedback", () => {
+    assert.equal(hasFeedback(latch(false, false), latchEdges), true);
+    const nodes = [createToggleNode("in", false), createGateNode("not", "notGate")];
+    assert.equal(hasFeedback(nodes, [createEdge("in", "not", undefined, "input-0")]), false);
+  });
+});
+
+describe("multi-input and multi-output gates", () => {
+  it("evaluates XNOR3 as an even number of high inputs", () => {
+    const evaluate = (a: boolean, b: boolean, c: boolean) => {
+      const nodes = [
+        createToggleNode("a", a),
+        createToggleNode("b", b),
+        createToggleNode("c", c),
+        createGateNode("g", "xnor3Gate"),
+      ];
+      const edges = [
+        createEdge("a", "g", undefined, "input-0"),
+        createEdge("b", "g", undefined, "input-1"),
+        createEdge("c", "g", undefined, "input-2"),
+      ];
+      return calculateNodeStates(nodes, edges).find((node) => node.id === "g")?.data.state;
+    };
+    assert.equal(evaluate(false, false, false), true);
+    assert.equal(evaluate(true, false, false), false);
+    assert.equal(evaluate(true, true, false), true);
+    assert.equal(evaluate(true, true, true), false);
+  });
+
+  it("routes a DMUX to the selected output only", () => {
+    const run = (select: boolean) => {
+      const nodes = [
+        createToggleNode("d", true),
+        createToggleNode("s", select),
+        createGateNode("g", "dmuxGate"),
+        createOutputNode("o0"),
+        createOutputNode("o1"),
+      ];
+      const edges = [
+        createEdge("d", "g", undefined, "input-0"),
+        createEdge("s", "g", undefined, "input-1"),
+        createEdge("g", "o0", "output-0"),
+        createEdge("g", "o1", "output-1"),
+      ];
+      const result = calculateNodeStates(nodes, edges);
+      return result.filter((node) => node.id.startsWith("o")).map((node) => node.data.state);
+    };
+    assert.deepEqual(run(false), [true, false]);
+    assert.deepEqual(run(true), [false, true]);
+  });
+
+  it("ignores edges that point to missing nodes", () => {
+    const nodes = [createGateNode("not", "notGate")];
+    const edges = [createEdge("ghost", "not", undefined, "input-0")];
+    assert.equal(calculateNodeStates(nodes, edges)[0]?.data.state, true);
   });
 });
