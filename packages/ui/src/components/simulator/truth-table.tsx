@@ -1,6 +1,7 @@
 "use client";
 
 import { copyToClipboard, downloadText } from "@gately/core/export";
+import { hasFeedback } from "@gately/core/simulator";
 import {
   computeRows,
   getActiveRowIndex,
@@ -92,6 +93,7 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
     expressions = cache.current.expressions;
   }
 
+  const sequential = open && ready && hasFeedback(nodes, edges);
   const activeIndex = ready ? getActiveRowIndex(inputs) : -1;
   const inputLabels = inputs.map((node) => node.data.label);
   const outputLabels = outputs.map((node) => node.data.label);
@@ -138,7 +140,7 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
   return (
     <section
       aria-label="Truth table"
-      className="flex w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-8rem)] flex-col overflow-hidden rounded-xl border bg-card shadow-md"
+      className="flex w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-8rem)] flex-col overflow-y-auto rounded-xl border bg-card shadow-md"
     >
       <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
         <div>
@@ -153,7 +155,7 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
       {ready ? (
         <>
           <div
-            className="overflow-y-auto p-2"
+            className="shrink-0 overflow-y-auto p-2"
             style={{ maxHeight: VIEWPORT_HEIGHT }}
             onScroll={(event) => setScrollTop(event.currentTarget.scrollTop)}
           >
@@ -224,6 +226,12 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
               </TableBody>
             </table>
           </div>
+
+          {sequential && (
+            <p className="border-t px-4 py-3 text-xs text-muted-foreground">
+              This circuit has feedback, so its outputs can depend on past inputs. Rows assume every gate starts at 0.
+            </p>
+          )}
 
           <div className="space-y-2 border-t px-4 py-3">
             <h3 className="text-xs font-medium text-muted-foreground">Simplified expression</h3>
