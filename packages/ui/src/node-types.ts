@@ -1,6 +1,8 @@
+import { DEFAULT_BUS_BITS } from "@gately/core/simulator";
 import type { NodeTypes } from "@xyflow/react";
 import { AND_GEOMETRY, ANDGateNode } from "./components/nodes/and";
 import { BUFF_GEOMETRY, BUFFGateNode } from "./components/nodes/buff";
+import { BusInputNode, BusOutputNode, busGeometry } from "./components/nodes/bus";
 import { DMUX_GEOMETRY, DMUXGateNode } from "./components/nodes/dmux";
 import { MUX_GEOMETRY, MUXGateNode } from "./components/nodes/mux";
 import { NAND_GEOMETRY, NANDGateNode } from "./components/nodes/nand";
@@ -17,6 +19,8 @@ import { XOR_GEOMETRY, XORGateNode } from "./components/nodes/xor";
 export const gateCatalog = {
   toggleNode: { component: ToggleNode, geometry: TOGGLE_GEOMETRY, label: "Toggle" },
   pushNode: { component: PushNode, geometry: PUSH_GEOMETRY, label: "Push" },
+  busInputNode: { component: BusInputNode, geometry: busGeometry("input", DEFAULT_BUS_BITS), label: "Bus in" },
+  busOutputNode: { component: BusOutputNode, geometry: busGeometry("output", DEFAULT_BUS_BITS), label: "Bus out" },
   outputNode: { component: OutputNode, geometry: OUTPUT_GEOMETRY, label: "Output" },
   andGate: { component: ANDGateNode, geometry: AND_GEOMETRY, label: "AND" },
   orGate: { component: ORGateNode, geometry: OR_GEOMETRY, label: "OR" },
@@ -32,6 +36,15 @@ export const gateCatalog = {
 };
 
 export type GateType = keyof typeof gateCatalog;
+
+/** Data a freshly added node starts with, beyond its label and state. */
+export function defaultNodeData(type: GateType): { bits?: number; value?: number } {
+  return type === "busInputNode"
+    ? { bits: DEFAULT_BUS_BITS, value: 0 }
+    : type === "busOutputNode"
+      ? { bits: DEFAULT_BUS_BITS }
+      : {};
+}
 
 export function isGateType(value: string): value is GateType {
   return Object.hasOwn(gateCatalog, value);

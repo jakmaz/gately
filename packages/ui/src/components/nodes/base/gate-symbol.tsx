@@ -21,6 +21,7 @@ export function GateSymbol({
   label?: string;
   showName?: boolean;
 }) {
+  const height = geometry.height ?? H;
   const active = Boolean(data?.state && !data.preview);
   const color = active ? "var(--signal-high)" : "var(--signal-low)";
   const strokeWidth = !data || data.preview ? 3 : 2.5;
@@ -36,8 +37,8 @@ export function GateSymbol({
   return (
     <svg
       width={size}
-      height={size}
-      viewBox={`0 0 ${W} ${H}`}
+      height={(size * height) / W}
+      viewBox={`0 0 ${W} ${height}`}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

@@ -6,6 +6,10 @@ export interface GateNodeProps {
   inputs?: boolean[];
   outputs?: boolean[];
   preview?: boolean;
+  /** Width of a bus input or output node. */
+  bits?: number;
+  /** Value held by a bus input node, as an unsigned integer. */
+  value?: number;
   [key: string]: unknown;
 }
 

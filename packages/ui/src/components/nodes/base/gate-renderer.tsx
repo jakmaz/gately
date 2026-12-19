@@ -19,16 +19,28 @@ import { GateSymbol, getPortState } from "./gate-symbol";
 import type { GateRendererProps } from "./types";
 import { useGateActions } from "./use-gate-actions";
 
-export function GateRenderer({ id, data, isConnectable, geometry, label, children, canToggle }: GateRendererProps) {
+export function GateRenderer({
+  id,
+  data,
+  isConnectable,
+  geometry,
+  label,
+  children,
+  canToggle,
+  menuItems,
+}: GateRendererProps) {
   const actions = useGateActions(id);
   const [renameOpen, setRenameOpen] = useState(false);
   const [name, setName] = useState(data.label);
   const [nameError, setNameError] = useState(false);
   const nameId = useId();
   const nameInput = useRef<HTMLInputElement>(null);
-  const title = geometry.terminal
-    ? `${data.label} (${label}): ${Number(data.state)}`
-    : `${label}: ${Number(data.state)}`;
+  const frameHeight = geometry.height ?? H;
+  const renameKind = geometry.terminal ?? geometry.renamable;
+  const title =
+    geometry.terminal || geometry.renamable
+      ? `${data.label} (${label}): ${Number(data.state)}`
+      : `${label}: ${Number(data.state)}`;
   const content = (
     <>
       <GateSymbol geometry={geometry} data={data} label={title} />
@@ -42,7 +54,7 @@ export function GateRenderer({ id, data, isConnectable, geometry, label, childre
 
   if (data.preview)
     return (
-      <div className="relative" style={{ width: W, height: H }}>
+      <div className="relative" style={{ width: W, height: frameHeight }}>
         {content}
       </div>
     );
@@ -50,11 +62,13 @@ export function GateRenderer({ id, data, isConnectable, geometry, label, childre
   return (
     <>
       <ContextMenu>
-        <ContextMenuTrigger render={<div className="relative" style={{ width: W, height: H }} title={title} />}>
+        <ContextMenuTrigger
+          render={<div className="relative" style={{ width: W, height: frameHeight }} title={title} />}
+        >
           {content}
         </ContextMenuTrigger>
         <ContextMenuContent>
-          {geometry.terminal && (
+          {renameKind && (
             <ContextMenuItem
               onClick={() => {
                 setName(data.label);
@@ -65,6 +79,7 @@ export function GateRenderer({ id, data, isConnectable, geometry, label, childre
               <Pencil /> Rename
             </ContextMenuItem>
           )}
+          {menuItems}
           <ContextMenuItem onClick={actions.duplicate}>
             <Copy /> Duplicate
           </ContextMenuItem>
@@ -82,7 +97,7 @@ export function GateRenderer({ id, data, isConnectable, geometry, label, childre
           </ContextMenuItem>
         </ContextMenuContent>
       </ContextMenu>
-      {geometry.terminal && (
+      {renameKind && (
         <Dialog open={renameOpen} onOpenChange={setRenameOpen}>
           <DialogContent initialFocus={nameInput}>
             <form
@@ -99,7 +114,7 @@ export function GateRenderer({ id, data, isConnectable, geometry, label, childre
               }}
             >
               <DialogHeader>
-                <DialogTitle>{geometry.terminal === "output" ? "Rename output" : "Rename input"}</DialogTitle>
+                <DialogTitle>{renameKind === "output" ? "Rename output" : "Rename input"}</DialogTitle>
               </DialogHeader>
               <div className="grid gap-2">
                 <Label htmlFor={nameId}>Name</Label>

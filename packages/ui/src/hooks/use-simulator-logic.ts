@@ -12,7 +12,7 @@ import { nanoid } from "nanoid";
 import { type Dispatch, type SetStateAction, useCallback, useEffect } from "react";
 import { H, W } from "../components/nodes/base/constants";
 import { getNextTerminalName, isTerminalType } from "../components/nodes/base/terminal-names";
-import { type GateType, gateCatalog, isGateType } from "../node-types";
+import { defaultNodeData, type GateType, gateCatalog, isGateType } from "../node-types";
 import { simulateCircuit, styleSimulationEdges } from "./simulator-utils";
 import { useSettingsStore } from "./use-settings-store";
 
@@ -100,6 +100,7 @@ export function useSimulatorLogic(
         data: {
           label: isTerminalType(type) ? getNextTerminalName(type, nodes) : gateCatalog[type].label,
           state: false,
+          ...defaultNodeData(type),
         },
       };
       applySimulation([...nodes, newNode], getEdges());

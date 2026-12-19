@@ -3,6 +3,8 @@
 import { copyToClipboard, downloadText } from "@gately/core/export";
 import { hasFeedback } from "@gately/core/simulator";
 import {
+  applyInputs,
+  columnKey,
   computeRows,
   getActiveRowIndex,
   getTerminals,
@@ -72,14 +74,14 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
   let expressions: string[] | null = null;
   if (open && ready) {
     const key = JSON.stringify([
-      inputs.map((node) => [node.id, node.data.label]),
-      outputs.map((node) => [node.id, node.data.label]),
-      nodes.map((node) => [node.id, node.type]),
+      inputs.map((column) => [columnKey(column), column.label]),
+      outputs.map((column) => [columnKey(column), column.label]),
+      nodes.map((node) => [node.id, node.type, node.data.bits]),
       edges.map((edge) => [edge.source, edge.sourceHandle, edge.target, edge.targetHandle]),
     ]);
     if (cache.current.key !== key) {
       const computed = computeRows(nodes, edges, terminals);
-      const names = inputs.map((node) => node.data.label);
+      const names = inputs.map((column) => column.label);
       cache.current = {
         key,
         rows: computed,
@@ -94,17 +96,13 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
   }
 
   const sequential = open && ready && hasFeedback(nodes, edges);
-  const activeIndex = ready ? getActiveRowIndex(inputs) : -1;
-  const inputLabels = inputs.map((node) => node.data.label);
-  const outputLabels = outputs.map((node) => node.data.label);
+  const activeIndex = ready ? getActiveRowIndex(nodes, inputs) : -1;
+  const inputLabels = inputs.map((column) => column.label);
+  const outputLabels = outputs.map((column) => column.label);
 
   // Set the circuit's inputs to the values of a table row.
   const applyRow = (row: TruthRow) => {
-    const values = new Map(inputs.map((node, index) => [node.id, row.inputs[index]]));
-    const nextNodes = getNodes().map((node) => {
-      const state = values.get(node.id);
-      return state === undefined ? node : { ...node, data: { ...node.data, state } };
-    });
+    const nextNodes = applyInputs(getNodes(), inputs, row.inputs);
     const simulated = simulateCircuit(nextNodes, getEdges(), useSettingsStore.getState().settings);
     setNodes(simulated.nodes);
     setEdges(simulated.edges);
@@ -140,7 +138,8 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
   return (
     <section
       aria-label="Truth table"
-      className="flex w-80 max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-8rem)] flex-col overflow-y-auto rounded-xl border bg-card shadow-md"
+      style={{ width: columns > 6 ? "28rem" : "20rem" }}
+      className="flex max-w-[calc(100vw-2rem)] max-h-[calc(100dvh-8rem)] flex-col overflow-y-auto rounded-xl border bg-card shadow-md"
     >
       <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
         <div>
@@ -162,14 +161,17 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
             <table className="w-full caption-bottom text-sm">
               <TableHeader className="sticky top-0 z-10 bg-card">
                 <TableRow>
-                  {inputs.map((node) => (
-                    <TableHead key={node.id} className="h-8 px-2 text-center text-xs">
-                      {node.data.label}
+                  {inputs.map((column) => (
+                    <TableHead key={columnKey(column)} className="h-8 px-2 text-center text-xs">
+                      {column.label}
                     </TableHead>
                   ))}
-                  {outputs.map((node, index) => (
-                    <TableHead key={node.id} className={cn("h-8 px-2 text-center text-xs", index === 0 && "border-l")}>
-                      {node.data.label}
+                  {outputs.map((column, index) => (
+                    <TableHead
+                      key={columnKey(column)}
+                      className={cn("h-8 px-2 text-center text-xs", index === 0 && "border-l")}
+                    >
+                      {column.label}
                     </TableHead>
                   ))}
                 </TableRow>
@@ -203,13 +205,16 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
                       )}
                     >
                       {row.inputs.map((value, index) => (
-                        <TableCell key={inputs[index]?.id} className="px-2 py-0 text-center">
+                        <TableCell
+                          key={inputs[index] ? columnKey(inputs[index]) : index}
+                          className="px-2 py-0 text-center"
+                        >
                           <Bit value={value} />
                         </TableCell>
                       ))}
                       {row.outputs.map((value, index) => (
                         <TableCell
-                          key={outputs[index]?.id}
+                          key={outputs[index] ? columnKey(outputs[index]) : index}
                           className={cn("px-2 py-0 text-center", index === 0 && "border-l")}
                         >
                           <Bit value={value} strong />
@@ -237,9 +242,9 @@ export function TruthTable({ nodes, edges }: TruthTableProps) {
             <h3 className="text-xs font-medium text-muted-foreground">Simplified expression</h3>
             {expressions ? (
               <ul className="space-y-1.5">
-                {outputs.map((node, index) => (
-                  <li key={node.id} className="font-mono text-xs leading-relaxed break-words">
-                    <span className="text-muted-foreground">{node.data.label} = </span>
+                {outputs.map((column, index) => (
+                  <li key={columnKey(column)} className="font-mono text-xs leading-relaxed break-words">
+                    <span className="text-muted-foreground">{column.label} = </span>
                     {expressions[index]}
                   </li>
                 ))}

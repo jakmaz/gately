@@ -33,6 +33,14 @@ export function useGateActions(id: string) {
     [id, getNode, getNodes, getEdges, applySimulation],
   );
 
+  const updateData = useCallback(
+    (patch: Partial<GateNodeProps>) => {
+      const nodes = getNodes().map((node) => (node.id === id ? { ...node, data: { ...node.data, ...patch } } : node));
+      applySimulation(nodes, getEdges());
+    },
+    [id, getNodes, getEdges, applySimulation],
+  );
+
   const duplicate = () => {
     const node = getNode(id);
     if (!node) return;
@@ -55,6 +63,7 @@ export function useGateActions(id: string) {
 
   return {
     updateState,
+    updateData,
     toggleState: () => updateState((state) => !state),
     duplicate,
     disconnect,

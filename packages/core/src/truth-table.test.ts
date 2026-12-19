@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Edge, Node } from "@xyflow/react";
 import {
+  applyInputs,
   computeRows,
   getActiveRowIndex,
   getTerminals,
@@ -63,11 +64,11 @@ describe("getTerminals", () => {
     ];
     const { inputs, outputs } = getTerminals(nodes);
     assert.deepEqual(
-      inputs.map((n) => n.id),
+      inputs.map((column) => column.nodeId),
       ["t", "p"],
     );
     assert.deepEqual(
-      outputs.map((n) => n.id),
+      outputs.map((column) => column.nodeId),
       ["o"],
     );
   });
@@ -116,9 +117,10 @@ describe("computeRows", () => {
 
 describe("getActiveRowIndex", () => {
   it("matches the row for the current input states", () => {
-    const inputs = [node("a", "toggleNode", "A", 0, true), node("b", "toggleNode", "B", 1, false)];
-    assert.equal(getActiveRowIndex(inputs), 2);
-    assert.equal(getActiveRowIndex([]), 0);
+    const nodes = [node("a", "toggleNode", "A", 0, true), node("b", "toggleNode", "B", 1, false)];
+    const { inputs } = getTerminals(nodes);
+    assert.equal(getActiveRowIndex(nodes, inputs), 2);
+    assert.equal(getActiveRowIndex(nodes, []), 0);
   });
 });
 
@@ -179,5 +181,60 @@ describe("export formats", () => {
       toMarkdown(["A", "B"], ["Q"], rows),
       "| A | B | Q |\n| :-: | :-: | :-: |\n| 0 | 0 | 0 |\n| 0 | 1 | 0 |\n| 1 | 0 | 0 |\n| 1 | 1 | 1 |\n",
     );
+  });
+});
+
+describe("bus nodes", () => {
+  const bus = (id: string, type: string, label: string, y: number, bits: number): Node<GateNodeProps> => ({
+    id,
+    type,
+    position: { x: 0, y },
+    data: { label, state: false, bits, value: 0 },
+  });
+
+  it("expands a bus into one column per bit, most significant first", () => {
+    const { inputs, outputs } = getTerminals([
+      bus("a", "busInputNode", "A", 0, 3),
+      bus("q", "busOutputNode", "Q", 0, 2),
+    ]);
+    assert.deepEqual(
+      inputs.map((column) => column.label),
+      ["A[2]", "A[1]", "A[0]"],
+    );
+    assert.deepEqual(
+      outputs.map((column) => column.label),
+      ["Q[1]", "Q[0]"],
+    );
+  });
+
+  it("computes the table of a bus wired through an AND gate", () => {
+    const nodes = [
+      bus("a", "busInputNode", "A", 0, 2),
+      node("g", "andGate", "G", 50),
+      node("q", "outputNode", "Q", 50),
+    ];
+    const edges = [edge("g", "q")].concat([
+      { id: "e0", source: "a", target: "g", sourceHandle: "output-0", targetHandle: "input-0" },
+      { id: "e1", source: "a", target: "g", sourceHandle: "output-1", targetHandle: "input-1" },
+    ]);
+    const terminals = getTerminals(nodes);
+    const rows = computeRows(nodes, edges, terminals);
+    assert.deepEqual(
+      rows.map((row) => row.outputs[0]),
+      [false, false, false, true],
+    );
+    assert.equal(minimizeExpression(rows, 0, ["A[1]", "A[0]"]), "A[1] · A[0]");
+  });
+
+  it("reads the active row from a bus value", () => {
+    const nodes = [{ ...bus("a", "busInputNode", "A", 0, 3), data: { label: "A", state: true, bits: 3, value: 5 } }];
+    assert.equal(getActiveRowIndex(nodes, getTerminals(nodes).inputs), 5);
+  });
+
+  it("applies row values to a bus as a single number", () => {
+    const nodes = [bus("a", "busInputNode", "A", 0, 3)];
+    const [updated] = applyInputs(nodes, getTerminals(nodes).inputs, [true, true, false]);
+    assert.equal(updated?.data.value, 6);
+    assert.equal(updated?.data.state, true);
   });
 });

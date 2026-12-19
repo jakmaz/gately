@@ -18,6 +18,10 @@ export interface GateGeometry {
   extraPath?: string;
   bubble?: { cx: number; cy: number; r: number };
   terminal?: "toggle" | "push" | "output";
+  /** Frame height when it differs from the default; ports use this coordinate space. */
+  height?: number;
+  /** Nodes that are not terminals but can still be renamed, such as buses. */
+  renamable?: "input" | "output";
   ports: readonly GatePort[];
 }
 
@@ -29,6 +33,8 @@ export interface GateRendererProps {
   label: string;
   children?: ReactNode;
   canToggle?: boolean;
+  /** Extra items for the node's context menu. */
+  menuItems?: ReactNode;
 }
 
 export type { LogicGateProps };

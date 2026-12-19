@@ -7,6 +7,8 @@ interface NodeDataPartial {
   state?: boolean;
   inputs?: boolean[];
   outputs?: boolean[];
+  bits?: number;
+  value?: number;
 }
 
 interface TransformMetadata {
@@ -25,6 +27,9 @@ export function transformToPortable(nodes: Node[], edges: Edge[], metadata: Tran
       position: node.position,
       label: nodeData?.label || node.type || "Unknown",
       state: nodeData?.state,
+      ...(nodeData?.bits === undefined
+        ? {}
+        : { configuration: { customProperties: { bits: nodeData.bits, value: nodeData.value ?? 0 } } }),
       runtime: {
         inputs: nodeData?.inputs,
         outputs: nodeData?.outputs,
@@ -59,6 +64,16 @@ export function transformToPortable(nodes: Node[], edges: Edge[], metadata: Tran
   };
 }
 
+function readBusConfiguration(node: PortableNode): Pick<GateNodeProps, "bits" | "value"> {
+  const properties = node.configuration?.customProperties;
+  const bits = properties?.bits;
+  const value = properties?.value;
+  return {
+    ...(typeof bits === "number" ? { bits } : {}),
+    ...(typeof value === "number" ? { value } : {}),
+  };
+}
+
 // Reverse transformation (for future import)
 export function transformFromPortable(circuit: PortableCircuit): CircuitData {
   // Transform portable nodes back to ReactFlow nodes
@@ -71,6 +86,7 @@ export function transformFromPortable(circuit: PortableCircuit): CircuitData {
       state: portableNode.state || false,
       inputs: portableNode.runtime?.inputs,
       outputs: portableNode.runtime?.outputs,
+      ...readBusConfiguration(portableNode),
     },
   }));
 

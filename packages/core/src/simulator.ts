@@ -28,7 +28,26 @@ const INPUT_COUNTS: Record<string, number> = {
   dmuxGate: 2,
 };
 
-const SOURCE_NODE_TYPES = new Set(["toggleNode", "pushNode"]);
+export const BUS_MIN_BITS = 2;
+export const BUS_MAX_BITS = 8;
+export const DEFAULT_BUS_BITS = 4;
+
+const SOURCE_NODE_TYPES = new Set(["toggleNode", "pushNode", "busInputNode"]);
+
+export function clampBits(bits: number | undefined): number {
+  if (bits === undefined || !Number.isFinite(bits)) return DEFAULT_BUS_BITS;
+  return Math.min(BUS_MAX_BITS, Math.max(BUS_MIN_BITS, Math.round(bits)));
+}
+
+/** Bits of a bus value, most significant first. */
+export function valueToBits(value: number, bits: number): boolean[] {
+  return Array.from({ length: bits }, (_, index) => Math.floor(value / 2 ** (bits - 1 - index)) % 2 === 1);
+}
+
+/** Unsigned integer for bits listed most significant first. */
+export function bitsToValue(bits: boolean[]): number {
+  return bits.reduce((value, bit) => value * 2 + Number(bit), 0);
+}
 
 function parseHandleIndex(handle: string | null, prefix: "input" | "output") {
   if (!handle || handle === prefix) return 0;
@@ -39,9 +58,10 @@ function parseHandleIndex(handle: string | null, prefix: "input" | "output") {
   return Number.isFinite(index) && index >= 0 ? index : 0;
 }
 
-function getInputCount(nodeType: string | undefined) {
-  if (!nodeType) return 0;
-  return INPUT_COUNTS[nodeType] ?? 0;
+function getInputCount(node: Node<GateNodeProps>) {
+  if (node.type === "busOutputNode") return clampBits(node.data.bits);
+  if (!node.type) return 0;
+  return INPUT_COUNTS[node.type] ?? 0;
 }
 
 function evaluateGate(nodeType: string | undefined, inputs: boolean[]): Evaluation {
@@ -58,6 +78,11 @@ function evaluateGate(nodeType: string | undefined, inputs: boolean[]): Evaluati
 
     case "notGate": {
       const state = !inputs[0];
+      return { state, inputs, outputs: [state] };
+    }
+
+    case "busOutputNode": {
+      const state = inputs.some(Boolean);
       return { state, inputs, outputs: [state] };
     }
 
@@ -135,6 +160,13 @@ function evaluateCircuit(nodes: Node<GateNodeProps>[], edges: Edge[], previous: 
     const node = nodeById.get(nodeId);
     if (!node) return { state: false, inputs: [], outputs: [false] };
 
+    if (node.type === "busInputNode") {
+      const outputs = valueToBits(node.data.value ?? 0, clampBits(node.data.bits));
+      const evaluation = { state: outputs.some(Boolean), inputs: [], outputs };
+      cache.set(nodeId, evaluation);
+      return evaluation;
+    }
+
     if (SOURCE_NODE_TYPES.has(node.type ?? "")) {
       const state = node.data.state;
       const evaluation = { state, inputs: [], outputs: [state] };
@@ -145,13 +177,13 @@ function evaluateCircuit(nodes: Node<GateNodeProps>[], edges: Edge[], previous: 
     if (visiting.has(nodeId)) {
       // A wire leads back into a gate that is still being evaluated: use what it output last time.
       usedFeedback = true;
-      const inputCount = getInputCount(node.type);
+      const inputCount = getInputCount(node);
       return previous.get(nodeId) ?? { state: false, inputs: Array(inputCount).fill(false), outputs: [false] };
     }
 
     visiting.add(nodeId);
 
-    const inputs = Array(getInputCount(node.type)).fill(false) as boolean[];
+    const inputs = Array(getInputCount(node)).fill(false) as boolean[];
     const incoming = incomingByTarget.get(nodeId) ?? [];
 
     incoming.forEach((edge) => {

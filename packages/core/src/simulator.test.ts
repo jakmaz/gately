@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Edge, Node } from "@xyflow/react";
-import { calculateNodeStates, hasFeedback } from "./simulator";
+import { bitsToValue, calculateNodeStates, clampBits, hasFeedback, valueToBits } from "./simulator";
 import type { GateNodeProps } from "./types";
 
 const createToggleNode = (id: string, state: boolean): Node<GateNodeProps> => ({
@@ -556,5 +556,36 @@ describe("multi-input and multi-output gates", () => {
     const nodes = [createGateNode("not", "notGate")];
     const edges = [createEdge("ghost", "not", undefined, "input-0")];
     assert.equal(calculateNodeStates(nodes, edges)[0]?.data.state, true);
+  });
+});
+
+describe("bus nodes", () => {
+  const bus = (id: string, type: string, bits: number, value = 0): Node<GateNodeProps> => ({
+    id,
+    type,
+    position: { x: 0, y: 0 },
+    data: { label: id, state: false, bits, value },
+  });
+
+  it("splits a bus input into bits, most significant first", () => {
+    const nodes = [bus("in", "busInputNode", 4, 0b1010), bus("out", "busOutputNode", 4)];
+    const edges = [0, 1, 2, 3].map((bit) => createEdge("in", "out", `output-${bit}`, `input-${bit}`));
+    const result = calculateNodeStates(nodes, edges);
+    assert.deepEqual(result.find((node) => node.id === "out")?.data.inputs, [true, false, true, false]);
+  });
+
+  it("clamps the width and treats unwired bus outputs as zero", () => {
+    assert.equal(clampBits(undefined), 4);
+    assert.equal(clampBits(1), 2);
+    assert.equal(clampBits(99), 8);
+    const result = calculateNodeStates([bus("out", "busOutputNode", 3)], []);
+    assert.deepEqual(result[0]?.data.inputs, [false, false, false]);
+    assert.equal(result[0]?.data.state, false);
+  });
+
+  it("converts between values and bits", () => {
+    assert.deepEqual(valueToBits(5, 4), [false, true, false, true]);
+    assert.equal(bitsToValue([true, false, true, true]), 11);
+    for (let value = 0; value < 256; value++) assert.equal(bitsToValue(valueToBits(value, 8)), value);
   });
 });
