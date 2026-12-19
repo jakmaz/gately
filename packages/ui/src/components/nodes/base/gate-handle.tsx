@@ -21,7 +21,7 @@ export function GateHandle({
       type={type}
       position={POSITIONS[port.side]}
       id={port.id}
-      title={`${port.kind} ${port.index + 1}`}
+      title={port.label ?? `${port.kind} ${port.index + 1}`}
       style={{
         left: port.x - HANDLE_SIZE / 2,
         top: port.y - HANDLE_SIZE / 2,

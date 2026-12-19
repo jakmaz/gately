@@ -1,11 +1,20 @@
 import type { Edge, Node } from "@xyflow/react";
 
+/** A circuit used as a single gate: its toggles and pushes become inputs, its outputs become outputs. */
+export interface ComponentDefinition {
+  name: string;
+  nodes: Node<GateNodeProps>[];
+  edges: Edge[];
+}
+
 export interface GateNodeProps {
   label: string;
   state: boolean;
   inputs?: boolean[];
   outputs?: boolean[];
   preview?: boolean;
+  /** The circuit behind a custom component node. Its gates keep their state between evaluations. */
+  component?: ComponentDefinition;
   /** Width of a bus input or output node. */
   bits?: number;
   /** Value held by a bus input node, as an unsigned integer. */

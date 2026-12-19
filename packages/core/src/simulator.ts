@@ -1,5 +1,9 @@
 import type { Edge, Node } from "@xyflow/react";
-import type { GateNodeProps } from "./types";
+import { clampBits, valueToBits } from "./bits";
+import { applyInputs, getTerminals } from "./terminals";
+import type { ComponentDefinition, GateNodeProps } from "./types";
+
+export { BUS_MAX_BITS, BUS_MIN_BITS, bitsToValue, clampBits, DEFAULT_BUS_BITS, valueToBits } from "./bits";
 
 type IncomingEdge = {
   sourceId: string;
@@ -11,6 +15,8 @@ type Evaluation = {
   state: boolean;
   inputs: boolean[];
   outputs: boolean[];
+  /** For custom components: the inner circuit after this evaluation. */
+  component?: ComponentDefinition;
 };
 
 const INPUT_COUNTS: Record<string, number> = {
@@ -28,26 +34,7 @@ const INPUT_COUNTS: Record<string, number> = {
   dmuxGate: 2,
 };
 
-export const BUS_MIN_BITS = 2;
-export const BUS_MAX_BITS = 8;
-export const DEFAULT_BUS_BITS = 4;
-
 const SOURCE_NODE_TYPES = new Set(["toggleNode", "pushNode", "busInputNode"]);
-
-export function clampBits(bits: number | undefined): number {
-  if (bits === undefined || !Number.isFinite(bits)) return DEFAULT_BUS_BITS;
-  return Math.min(BUS_MAX_BITS, Math.max(BUS_MIN_BITS, Math.round(bits)));
-}
-
-/** Bits of a bus value, most significant first. */
-export function valueToBits(value: number, bits: number): boolean[] {
-  return Array.from({ length: bits }, (_, index) => Math.floor(value / 2 ** (bits - 1 - index)) % 2 === 1);
-}
-
-/** Unsigned integer for bits listed most significant first. */
-export function bitsToValue(bits: boolean[]): number {
-  return bits.reduce((value, bit) => value * 2 + Number(bit), 0);
-}
 
 function parseHandleIndex(handle: string | null, prefix: "input" | "output") {
   if (!handle || handle === prefix) return 0;
@@ -60,6 +47,8 @@ function parseHandleIndex(handle: string | null, prefix: "input" | "output") {
 
 function getInputCount(node: Node<GateNodeProps>) {
   if (node.type === "busOutputNode") return clampBits(node.data.bits);
+  if (node.type === "customNode")
+    return node.data.component ? getTerminals(node.data.component.nodes).inputs.length : 0;
   if (!node.type) return 0;
   return INPUT_COUNTS[node.type] ?? 0;
 }
@@ -130,6 +119,20 @@ function evaluateGate(nodeType: string | undefined, inputs: boolean[]): Evaluati
   }
 }
 
+function evaluateComponent(definition: ComponentDefinition | undefined, inputs: boolean[]): Evaluation {
+  if (!definition) return { state: false, inputs, outputs: [false] };
+
+  const terminals = getTerminals(definition.nodes);
+  const inner = calculateNodeStates(applyInputs(definition.nodes, terminals.inputs, inputs), definition.edges);
+  const byId = new Map(inner.map((node) => [node.id, node]));
+  const outputs = terminals.outputs.map((column) => {
+    const node = byId.get(column.nodeId);
+    return column.bit === undefined ? (node?.data.state ?? false) : (node?.data.inputs?.[column.bit] ?? false);
+  });
+
+  return { state: outputs.some(Boolean), inputs, outputs, component: { ...definition, nodes: inner } };
+}
+
 // Feedback loops are resolved by re-evaluating the circuit, feeding each pass the previous outputs,
 // until nothing changes. Circuits that never settle (an inverter wired to itself) stop at the limit.
 const SETTLE_LIMIT = 64;
@@ -193,7 +196,8 @@ function evaluateCircuit(nodes: Node<GateNodeProps>[], edges: Edge[], previous: 
       inputs[inputIndex] = source.outputs[outputIndex] ?? false;
     });
 
-    const evaluation = evaluateGate(node.type, inputs);
+    const evaluation =
+      node.type === "customNode" ? evaluateComponent(node.data.component, inputs) : evaluateGate(node.type, inputs);
     visiting.delete(nodeId);
     cache.set(nodeId, evaluation);
 
@@ -245,6 +249,7 @@ export function calculateNodeStates(nodes: Node<GateNodeProps>[], edges: Edge[])
         state: evaluation.state,
         inputs: evaluation.inputs,
         outputs: evaluation.outputs,
+        ...(evaluation.component ? { component: evaluation.component } : {}),
       },
     };
   });

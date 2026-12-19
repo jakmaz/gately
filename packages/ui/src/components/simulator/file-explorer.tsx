@@ -1,6 +1,8 @@
+import { getTerminals } from "@gately/core/terminals";
 import type { GateNodeProps } from "@gately/core/types";
 import { type Edge, type Node, useReactFlow } from "@xyflow/react";
 import {
+  Blocks,
   Check,
   ChevronRight,
   ChevronsDown,
@@ -21,6 +23,7 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { nanoid } from "nanoid";
 import { useEffect, useId, useRef, useState } from "react";
+import { simulateCircuit } from "../../hooks/simulator-utils";
 import {
   type FileNode,
   findFileById,
@@ -28,6 +31,7 @@ import {
   MAX_ITEM_NAME_LENGTH,
   useFileSystem,
 } from "../../hooks/use-file-system";
+import { useSettingsStore } from "../../hooks/use-settings-store";
 import { Button } from "../ui/button";
 import {
   ContextMenu,
@@ -329,6 +333,42 @@ export function FileExplorer({ isCollapsed }: FileExplorerProps) {
     toast.add({ type: "success", title: `Exported ${item.name}` });
   };
 
+  // Place a copy of a circuit on the canvas as a single gate. Later edits to the file do not change the copy.
+  const handleUseAsComponent = (item: FileNode) => {
+    if (item.type !== "file") return;
+    const source = item.id === currentFileId ? { nodes: reactFlow.getNodes(), edges: reactFlow.getEdges() } : item.data;
+    if (!source || source.nodes.length === 0) {
+      toast.add({ type: "error", title: "File is empty" });
+      return;
+    }
+    const { inputs, outputs } = getTerminals(source.nodes);
+    if (inputs.length === 0 || outputs.length === 0) {
+      toast.add({ type: "error", title: "A component needs at least one input and one output" });
+      return;
+    }
+
+    const component = {
+      name: item.name,
+      nodes: source.nodes.map((node) => ({ ...node, selected: false })),
+      edges: source.edges.map((edge) => ({ ...edge, selected: false })),
+    };
+    const node: Node<GateNodeProps> = {
+      id: nanoid(),
+      type: "customNode",
+      position: reactFlow.screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 }),
+      selected: true,
+      data: { label: item.name, state: false, component },
+    };
+    const simulated = simulateCircuit(
+      [...reactFlow.getNodes().map((existing) => ({ ...existing, selected: false })), node],
+      reactFlow.getEdges(),
+      useSettingsStore.getState().settings,
+    );
+    reactFlow.setNodes(simulated.nodes);
+    reactFlow.setEdges(simulated.edges);
+    toast.add({ type: "success", title: `Added ${item.name} as a component` });
+  };
+
   const saveRename = () => {
     if (!editingItemId) return false;
     const error = renameItem(editingItemId, editingName);
@@ -486,6 +526,10 @@ export function FileExplorer({ isCollapsed }: FileExplorerProps) {
                 <ContextMenuItem onClick={() => handleDuplicate(item)}>
                   <Copy className="h-4 w-4 mr-2" />
                   Duplicate
+                </ContextMenuItem>
+                <ContextMenuItem onClick={() => handleUseAsComponent(item)}>
+                  <Blocks className="h-4 w-4 mr-2" />
+                  Use as component
                 </ContextMenuItem>
                 <ContextMenuItem onClick={() => handleExportFile(item)}>
                   <Download className="h-4 w-4 mr-2" />

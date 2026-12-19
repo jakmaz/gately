@@ -11,6 +11,8 @@ export interface GatePort {
   y: number;
   bodyX: number;
   bodyY: number;
+  /** Name shown when hovering the port; defaults to "input 1", "output 2" and so on. */
+  label?: string;
 }
 
 export interface GateGeometry {

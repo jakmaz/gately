@@ -3,6 +3,7 @@ import type { NodeTypes } from "@xyflow/react";
 import { AND_GEOMETRY, ANDGateNode } from "./components/nodes/and";
 import { BUFF_GEOMETRY, BUFFGateNode } from "./components/nodes/buff";
 import { BusInputNode, BusOutputNode, busGeometry } from "./components/nodes/bus";
+import { CustomNode } from "./components/nodes/custom";
 import { DMUX_GEOMETRY, DMUXGateNode } from "./components/nodes/dmux";
 import { MUX_GEOMETRY, MUXGateNode } from "./components/nodes/mux";
 import { NAND_GEOMETRY, NANDGateNode } from "./components/nodes/nand";
@@ -50,6 +51,8 @@ export function isGateType(value: string): value is GateType {
   return Object.hasOwn(gateCatalog, value);
 }
 
-export const nodeTypes = Object.fromEntries(
-  Object.entries(gateCatalog).map(([type, gate]) => [type, gate.component]),
-) satisfies NodeTypes;
+export const nodeTypes = {
+  ...Object.fromEntries(Object.entries(gateCatalog).map(([type, gate]) => [type, gate.component])),
+  // Components are placed from the file explorer, not the toolbox, so they are not in the catalog.
+  customNode: CustomNode,
+} satisfies NodeTypes;

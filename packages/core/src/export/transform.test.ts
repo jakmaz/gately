@@ -26,4 +26,34 @@ describe("circuit transform", () => {
       targetHandle: "input",
     });
   });
+
+  it("round-trips a custom component with its circuit", () => {
+    const inner: Node<GateNodeProps>[] = [
+      { id: "i", type: "toggleNode", position: { x: 0, y: 0 }, data: { label: "I1", state: false } },
+    ];
+    const nodes: Node<GateNodeProps>[] = [
+      {
+        id: "c",
+        type: "customNode",
+        position: { x: 0, y: 0 },
+        data: { label: "Part", state: false, component: { name: "Part", nodes: inner, edges: [] } },
+      },
+    ];
+
+    const restored = transformFromPortable(JSON.parse(JSON.stringify(transformToPortable(nodes, [], { name: "t" }))));
+    assert.equal(restored.nodes[0]?.data.component?.name, "Part");
+    assert.equal(restored.nodes[0]?.data.component?.nodes[0]?.id, "i");
+  });
+
+  it("ignores a malformed component", () => {
+    const portable = transformToPortable([], [], { name: "t" });
+    portable.circuit.nodes.push({
+      id: "c",
+      type: "customNode",
+      position: { x: 0, y: 0 },
+      label: "Bad",
+      configuration: { customProperties: { component: { name: 5 } } },
+    });
+    assert.equal(transformFromPortable(portable).nodes[0]?.data.component, undefined);
+  });
 });

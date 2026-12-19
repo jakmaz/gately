@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { Edge, Node } from "@xyflow/react";
 import { bitsToValue, calculateNodeStates, clampBits, hasFeedback, valueToBits } from "./simulator";
-import type { GateNodeProps } from "./types";
+import type { ComponentDefinition, GateNodeProps } from "./types";
 
 const createToggleNode = (id: string, state: boolean): Node<GateNodeProps> => ({
   id,
@@ -587,5 +587,172 @@ describe("bus nodes", () => {
     assert.deepEqual(valueToBits(5, 4), [false, true, false, true]);
     assert.equal(bitsToValue([true, false, true, true]), 11);
     for (let value = 0; value < 256; value++) assert.equal(bitsToValue(valueToBits(value, 8)), value);
+  });
+});
+
+describe("custom components", () => {
+  const at = (node: Node<GateNodeProps>, y: number): Node<GateNodeProps> => ({ ...node, position: { x: 0, y } });
+  const toggle = (id: string, y: number) => at(createToggleNode(id, false), y);
+
+  const andDefinition: ComponentDefinition = {
+    name: "My AND",
+    nodes: [toggle("a", 0), toggle("b", 100), at(createGateNode("g", "andGate"), 50), at(createOutputNode("q"), 50)],
+    edges: [
+      createEdge("a", "g", undefined, "input-0"),
+      createEdge("b", "g", undefined, "input-1"),
+      createEdge("g", "q"),
+    ],
+  };
+
+  const halfAdder: ComponentDefinition = {
+    name: "Half adder",
+    nodes: [
+      toggle("a", 0),
+      toggle("b", 100),
+      at(createGateNode("xor", "xorGate"), 0),
+      at(createGateNode("and", "andGate"), 100),
+      at(createOutputNode("sum"), 0),
+      at(createOutputNode("carry"), 100),
+    ],
+    edges: [
+      createEdge("a", "xor", undefined, "input-0"),
+      createEdge("b", "xor", undefined, "input-1"),
+      createEdge("a", "and", undefined, "input-0"),
+      createEdge("b", "and", undefined, "input-1"),
+      createEdge("xor", "sum"),
+      createEdge("and", "carry"),
+    ],
+  };
+
+  const custom = (id: string, component: ComponentDefinition): Node<GateNodeProps> => ({
+    id,
+    type: "customNode",
+    position: { x: 0, y: 0 },
+    data: { label: component.name, state: false, component },
+  });
+
+  const stateOf = (nodes: Node<GateNodeProps>[], id: string) => nodes.find((node) => node.id === id)?.data.state;
+
+  it("evaluates a component like a gate", () => {
+    const run = (a: boolean, b: boolean) => {
+      const nodes = [
+        createToggleNode("x", a),
+        createToggleNode("y", b),
+        custom("c", andDefinition),
+        createOutputNode("o"),
+      ];
+      const edges = [
+        createEdge("x", "c", undefined, "input-0"),
+        createEdge("y", "c", undefined, "input-1"),
+        createEdge("c", "o", "output-0"),
+      ];
+      return stateOf(calculateNodeStates(nodes, edges), "o");
+    };
+    assert.deepEqual(
+      [run(false, false), run(true, false), run(false, true), run(true, true)],
+      [false, false, false, true],
+    );
+  });
+
+  it("exposes every output of a component, ordered by position", () => {
+    const run = (a: boolean, b: boolean) => {
+      const nodes = [
+        createToggleNode("x", a),
+        createToggleNode("y", b),
+        custom("c", halfAdder),
+        createOutputNode("sum"),
+        createOutputNode("carry"),
+      ];
+      const edges = [
+        createEdge("x", "c", undefined, "input-0"),
+        createEdge("y", "c", undefined, "input-1"),
+        createEdge("c", "sum", "output-0"),
+        createEdge("c", "carry", "output-1"),
+      ];
+      const result = calculateNodeStates(nodes, edges);
+      return [stateOf(result, "sum"), stateOf(result, "carry")];
+    };
+    assert.deepEqual(run(true, true), [false, true]);
+    assert.deepEqual(run(true, false), [true, false]);
+  });
+
+  it("supports components inside components", () => {
+    const outer: ComponentDefinition = {
+      name: "Wrapped AND",
+      nodes: [toggle("a", 0), toggle("b", 100), at(custom("inner", andDefinition), 50), at(createOutputNode("q"), 50)],
+      edges: [
+        createEdge("a", "inner", undefined, "input-0"),
+        createEdge("b", "inner", undefined, "input-1"),
+        createEdge("inner", "q", "output-0"),
+      ],
+    };
+    const nodes = [createToggleNode("x", true), createToggleNode("y", true), custom("c", outer), createOutputNode("o")];
+    const edges = [
+      createEdge("x", "c", undefined, "input-0"),
+      createEdge("y", "c", undefined, "input-1"),
+      createEdge("c", "o", "output-0"),
+    ];
+    assert.equal(stateOf(calculateNodeStates(nodes, edges), "o"), true);
+  });
+
+  it("keeps the inner state of a latch component between evaluations", () => {
+    const latch: ComponentDefinition = {
+      name: "SR latch",
+      nodes: [
+        toggle("set", 0),
+        toggle("reset", 100),
+        at(createGateNode("q", "norGate"), 0),
+        at(createGateNode("qbar", "norGate"), 100),
+        at(createOutputNode("out"), 0),
+      ],
+      edges: [
+        createEdge("reset", "q", undefined, "input-0"),
+        createEdge("qbar", "q", undefined, "input-1"),
+        createEdge("set", "qbar", undefined, "input-0"),
+        createEdge("q", "qbar", undefined, "input-1"),
+        createEdge("q", "out"),
+      ],
+    };
+    const edges = [
+      createEdge("s", "c", undefined, "input-0"),
+      createEdge("r", "c", undefined, "input-1"),
+      createEdge("c", "o", "output-0"),
+    ];
+    const withInputs = (nodes: Node<GateNodeProps>[], s: boolean, r: boolean) =>
+      nodes.map((node) =>
+        node.id === "s" ? createToggleNode("s", s) : node.id === "r" ? createToggleNode("r", r) : node,
+      );
+
+    let nodes = calculateNodeStates(
+      [createToggleNode("s", true), createToggleNode("r", false), custom("c", latch), createOutputNode("o")],
+      edges,
+    );
+    assert.equal(stateOf(nodes, "o"), true, "set");
+    nodes = calculateNodeStates(withInputs(nodes, false, false), edges);
+    assert.equal(stateOf(nodes, "o"), true, "hold");
+    nodes = calculateNodeStates(withInputs(nodes, false, true), edges);
+    assert.equal(stateOf(nodes, "o"), false, "reset");
+    nodes = calculateNodeStates(withInputs(nodes, false, false), edges);
+    assert.equal(stateOf(nodes, "o"), false, "hold after reset");
+  });
+
+  it("does not modify the definition it was given", () => {
+    const before = JSON.stringify(andDefinition);
+    calculateNodeStates(
+      [createToggleNode("x", true), custom("c", andDefinition)],
+      [createEdge("x", "c", undefined, "input-0")],
+    );
+    assert.equal(JSON.stringify(andDefinition), before);
+  });
+
+  it("outputs nothing for a component without a definition", () => {
+    const broken: Node<GateNodeProps> = {
+      id: "c",
+      type: "customNode",
+      position: { x: 0, y: 0 },
+      data: { label: "?", state: false },
+    };
+    const result = calculateNodeStates([broken], []);
+    assert.equal(result[0]?.data.state, false);
   });
 });
