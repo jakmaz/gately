@@ -27,7 +27,7 @@ export function computeRows(nodes: Node<GateNodeProps>[], edges: Edge[], termina
   const cleared = nodes.map((node) =>
     INPUT_NODE_TYPES.has(node.type ?? "")
       ? node
-      : { ...node, data: { ...node.data, state: false, inputs: undefined, outputs: undefined } },
+      : { ...node, data: { ...node.data, state: false, inputs: undefined, outputs: undefined, memory: undefined } },
   );
 
   for (let i = 0; i < total; i++) {

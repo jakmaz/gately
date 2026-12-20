@@ -10,6 +10,7 @@ const sections: { title: string; gates: GateType[] }[] = [
     gates: ["buffGate", "notGate", "andGate", "nandGate", "orGate", "norGate", "xorGate", "xnorGate"],
   },
   { title: "Multiplexers", gates: ["muxGate", "dmuxGate"] },
+  { title: "Flip-flops & latches", gates: ["dffGate", "tffGate", "jkffGate", "dlatchGate"] },
 ];
 
 export function Toolbar({ onAddGate }: { onAddGate: (type: GateType) => void }) {

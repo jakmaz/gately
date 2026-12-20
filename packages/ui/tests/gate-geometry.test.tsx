@@ -85,6 +85,15 @@ describe("gate layout contract", () => {
     }
   });
 
+  it("names the pins of flip-flops and latches in the order the simulator reads them", () => {
+    const pins = (type: "dffGate" | "tffGate" | "jkffGate" | "dlatchGate") =>
+      gateCatalog[type].geometry.ports.map((port) => `${port.id}:${port.pin}`);
+    assert.deepEqual(pins("dffGate"), ["input-0:D", "input-1:CLK", "output-0:Q", "output-1:Q"]);
+    assert.deepEqual(pins("tffGate"), ["input-0:T", "input-1:CLK", "output-0:Q", "output-1:Q"]);
+    assert.deepEqual(pins("jkffGate"), ["input-0:J", "input-1:K", "input-2:CLK", "output-0:Q", "output-1:Q"]);
+    assert.deepEqual(pins("dlatchGate"), ["input-0:D", "input-1:EN", "output-0:Q", "output-1:Q"]);
+  });
+
   it("aligns the toggle, buffer, and output on the same row", () => {
     for (const type of ["toggleNode", "buffGate", "outputNode"] as const) {
       assert.ok(gateCatalog[type].geometry.ports.every((port) => port.y === H / 2));

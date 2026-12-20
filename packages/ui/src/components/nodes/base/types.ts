@@ -13,6 +13,12 @@ export interface GatePort {
   bodyY: number;
   /** Name shown when hovering the port; defaults to "input 1", "output 2" and so on. */
   label?: string;
+  /** Short name drawn inside the body next to the port, such as "D" or "CLK". */
+  pin?: string;
+  /** Draws a bar over the pin name, for inverted outputs. */
+  pinBar?: boolean;
+  /** Distance of the pin name from the body edge; defaults to 5. */
+  pinInset?: number;
 }
 
 export interface GateGeometry {

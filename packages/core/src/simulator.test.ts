@@ -756,3 +756,160 @@ describe("custom components", () => {
     assert.equal(result[0]?.data.state, false);
   });
 });
+
+describe("flip-flops and latches", () => {
+  const set = (nodes: Node<GateNodeProps>[], values: Record<string, boolean>) =>
+    nodes.map((node) =>
+      node.id in values ? { ...node, data: { ...node.data, state: values[node.id] ?? false } } : node,
+    );
+  const q = (nodes: Node<GateNodeProps>[], id: string, port = 0) =>
+    nodes.find((node) => node.id === id)?.data.outputs?.[port];
+
+  const single = (type: string, inputs: string[]) => {
+    const nodes = [...inputs.map((id) => createToggleNode(id, false)), createGateNode("ff", type)];
+    const edges = inputs.map((id, index) => createEdge(id, "ff", undefined, `input-${index}`));
+    return { nodes: calculateNodeStates(nodes, edges), edges };
+  };
+
+  it("captures D on the rising clock edge and holds it otherwise", () => {
+    const { nodes: start, edges } = single("dffGate", ["d", "clk"]);
+    let nodes = calculateNodeStates(set(start, { d: true }), edges);
+    assert.equal(q(nodes, "ff"), false, "D alone does nothing");
+    nodes = calculateNodeStates(set(nodes, { clk: true }), edges);
+    assert.equal(q(nodes, "ff"), true, "rising edge samples D");
+    assert.equal(q(nodes, "ff", 1), false, "inverted output");
+    nodes = calculateNodeStates(set(nodes, { d: false }), edges);
+    assert.equal(q(nodes, "ff"), true, "holds while the clock stays high");
+    nodes = calculateNodeStates(set(nodes, { clk: false }), edges);
+    assert.equal(q(nodes, "ff"), true, "falling edge does nothing");
+    nodes = calculateNodeStates(set(nodes, { clk: true }), edges);
+    assert.equal(q(nodes, "ff"), false, "next rising edge samples the new D");
+  });
+
+  it("does not treat a clock that starts high as an edge", () => {
+    const nodes = [createToggleNode("d", true), createToggleNode("clk", true), createGateNode("ff", "dffGate")];
+    const edges = [createEdge("d", "ff", undefined, "input-0"), createEdge("clk", "ff", undefined, "input-1")];
+    assert.equal(q(calculateNodeStates(nodes, edges), "ff"), false);
+  });
+
+  it("toggles a T flip-flop on each rising edge when T is high", () => {
+    const { nodes: start, edges } = single("tffGate", ["t", "clk"]);
+    let nodes = calculateNodeStates(set(start, { t: true }), edges);
+    const seen: (boolean | undefined)[] = [];
+    for (let i = 0; i < 4; i++) {
+      nodes = calculateNodeStates(set(nodes, { clk: true }), edges);
+      seen.push(q(nodes, "ff"));
+      nodes = calculateNodeStates(set(nodes, { clk: false }), edges);
+    }
+    assert.deepEqual(seen, [true, false, true, false]);
+    nodes = calculateNodeStates(set(nodes, { t: false }), edges);
+    nodes = calculateNodeStates(set(nodes, { clk: true }), edges);
+    assert.equal(q(nodes, "ff"), false, "T low holds");
+  });
+
+  it("follows the JK truth table", () => {
+    const run = (j: boolean, k: boolean, initial: boolean) => {
+      const { nodes: start, edges } = single("jkffGate", ["j", "k", "clk"]);
+      const primed = start.map((node) =>
+        node.id === "ff" ? { ...node, data: { ...node.data, memory: { q: initial } } } : node,
+      );
+      let nodes = calculateNodeStates(set(primed, { j, k }), edges);
+      nodes = calculateNodeStates(set(nodes, { clk: true }), edges);
+      return q(nodes, "ff");
+    };
+    assert.equal(run(false, false, true), true, "hold 1");
+    assert.equal(run(false, false, false), false, "hold 0");
+    assert.equal(run(true, false, false), true, "set");
+    assert.equal(run(false, true, true), false, "reset");
+    assert.equal(run(true, true, false), true, "toggle 0 to 1");
+    assert.equal(run(true, true, true), false, "toggle 1 to 0");
+  });
+
+  it("makes a D latch transparent while enabled and opaque otherwise", () => {
+    const { nodes: start, edges } = single("dlatchGate", ["d", "en"]);
+    let nodes = calculateNodeStates(set(start, { d: true }), edges);
+    assert.equal(q(nodes, "ff"), false, "closed");
+    nodes = calculateNodeStates(set(nodes, { en: true }), edges);
+    assert.equal(q(nodes, "ff"), true, "open follows D");
+    nodes = calculateNodeStates(set(nodes, { d: false }), edges);
+    assert.equal(q(nodes, "ff"), false, "still following");
+    nodes = calculateNodeStates(set(nodes, { d: true }), edges);
+    nodes = calculateNodeStates(set(nodes, { en: false }), edges);
+    nodes = calculateNodeStates(set(nodes, { d: false }), edges);
+    assert.equal(q(nodes, "ff"), true, "latched");
+  });
+
+  it("divides the clock by two when Q-bar feeds D", () => {
+    const edges = [createEdge("clk", "ff", undefined, "input-1"), createEdge("ff", "ff", "output-1", "input-0")];
+    let nodes = calculateNodeStates([createToggleNode("clk", false), createGateNode("ff", "dffGate")], edges);
+    const seen: (boolean | undefined)[] = [];
+    for (let i = 0; i < 4; i++) {
+      nodes = calculateNodeStates(set(nodes, { clk: true }), edges);
+      seen.push(q(nodes, "ff"));
+      nodes = calculateNodeStates(set(nodes, { clk: false }), edges);
+    }
+    assert.deepEqual(seen, [true, false, true, false]);
+  });
+
+  it("moves data one stage per clock edge in a shift register", () => {
+    const edges = [
+      createEdge("in", "a", undefined, "input-0"),
+      createEdge("clk", "a", undefined, "input-1"),
+      createEdge("a", "b", "output-0", "input-0"),
+      createEdge("clk", "b", undefined, "input-1"),
+    ];
+    let nodes = calculateNodeStates(
+      [
+        createToggleNode("in", true),
+        createToggleNode("clk", false),
+        createGateNode("a", "dffGate"),
+        createGateNode("b", "dffGate"),
+      ],
+      edges,
+    );
+    nodes = calculateNodeStates(set(nodes, { clk: true }), edges);
+    assert.deepEqual([q(nodes, "a"), q(nodes, "b")], [true, false], "after the first edge");
+    nodes = calculateNodeStates(set(nodes, { clk: false }), edges);
+    nodes = calculateNodeStates(set(nodes, { clk: true }), edges);
+    assert.deepEqual([q(nodes, "a"), q(nodes, "b")], [true, true], "after the second edge");
+  });
+
+  it("counts with a ripple chain of T flip-flops", () => {
+    // Each stage is clocked by the previous stage's inverted output, so the count goes 0, 1, 2, 3.
+    const edges = [
+      createEdge("high", "t0", undefined, "input-0"),
+      createEdge("clk", "t0", undefined, "input-1"),
+      createEdge("high", "t1", undefined, "input-0"),
+      createEdge("t0", "t1", "output-1", "input-1"),
+    ];
+    let nodes = calculateNodeStates(
+      [
+        createToggleNode("high", true),
+        createToggleNode("clk", false),
+        createGateNode("t0", "tffGate"),
+        createGateNode("t1", "tffGate"),
+      ],
+      edges,
+    );
+    const counts: number[] = [];
+    for (let i = 0; i < 4; i++) {
+      nodes = calculateNodeStates(set(nodes, { clk: true }), edges);
+      counts.push(Number(q(nodes, "t1")) * 2 + Number(q(nodes, "t0")));
+      nodes = calculateNodeStates(set(nodes, { clk: false }), edges);
+    }
+    assert.deepEqual(counts, [1, 2, 3, 0]);
+  });
+
+  it("reports flip-flops as sequential, including inside components", () => {
+    assert.equal(hasFeedback([createGateNode("ff", "dffGate")], []), true);
+    const component: ComponentDefinition = { name: "c", nodes: [createGateNode("ff", "tffGate")], edges: [] };
+    const wrapper: Node<GateNodeProps> = {
+      id: "w",
+      type: "customNode",
+      position: { x: 0, y: 0 },
+      data: { label: "c", state: false, component },
+    };
+    assert.equal(hasFeedback([wrapper], []), true);
+    assert.equal(hasFeedback([createGateNode("g", "andGate")], []), false);
+  });
+});

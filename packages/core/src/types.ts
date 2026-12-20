@@ -13,6 +13,8 @@ export interface GateNodeProps {
   inputs?: boolean[];
   outputs?: boolean[];
   preview?: boolean;
+  /** Stored bit of a flip-flop or latch, and the clock level seen at the last evaluation. */
+  memory?: { q: boolean; clock?: boolean };
   /** The circuit behind a custom component node. Its gates keep their state between evaluations. */
   component?: ComponentDefinition;
   /** Width of a bus input or output node. */

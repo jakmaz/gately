@@ -12,6 +12,16 @@ import { NOT_GEOMETRY, NOTGateNode } from "./components/nodes/not";
 import { OR_GEOMETRY, ORGateNode } from "./components/nodes/or";
 import { OUTPUT_GEOMETRY, OutputNode } from "./components/nodes/output";
 import { PUSH_GEOMETRY, PushNode } from "./components/nodes/push";
+import {
+  DFF_GEOMETRY,
+  DFFNode,
+  DLATCH_GEOMETRY,
+  DLatchNode,
+  JKFF_GEOMETRY,
+  JKFFNode,
+  TFF_GEOMETRY,
+  TFFNode,
+} from "./components/nodes/sequential";
 import { TOGGLE_GEOMETRY, ToggleNode } from "./components/nodes/toggle";
 import { XNOR_GEOMETRY, XNORGateNode } from "./components/nodes/xnor";
 import { XNOR3_GEOMETRY, XNOR3GateNode } from "./components/nodes/xnor3";
@@ -33,6 +43,10 @@ export const gateCatalog = {
   muxGate: { component: MUXGateNode, geometry: MUX_GEOMETRY, label: "MUX" },
   xnor3Gate: { component: XNOR3GateNode, geometry: XNOR3_GEOMETRY, label: "XNOR3" },
   dmuxGate: { component: DMUXGateNode, geometry: DMUX_GEOMETRY, label: "DMUX" },
+  dffGate: { component: DFFNode, geometry: DFF_GEOMETRY, label: "D FF" },
+  tffGate: { component: TFFNode, geometry: TFF_GEOMETRY, label: "T FF" },
+  jkffGate: { component: JKFFNode, geometry: JKFF_GEOMETRY, label: "JK FF" },
+  dlatchGate: { component: DLatchNode, geometry: DLATCH_GEOMETRY, label: "D Latch" },
   buffGate: { component: BUFFGateNode, geometry: BUFF_GEOMETRY, label: "BUFFER" },
 };
 
