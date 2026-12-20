@@ -13,6 +13,9 @@ export interface GateNodeProps {
   inputs?: boolean[];
   outputs?: boolean[];
   preview?: boolean;
+  /** Clock nodes: whether the clock is ticking, and the length of one full cycle in milliseconds. */
+  running?: boolean;
+  period?: number;
   /** Stored bit of a flip-flop or latch, and the clock level seen at the last evaluation. */
   memory?: { q: boolean; clock?: boolean };
   /** The circuit behind a custom component node. Its gates keep their state between evaluations. */

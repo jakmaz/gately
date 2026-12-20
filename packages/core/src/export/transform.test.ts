@@ -56,4 +56,20 @@ describe("circuit transform", () => {
     });
     assert.equal(transformFromPortable(portable).nodes[0]?.data.component, undefined);
   });
+
+  it("round-trips a clock's speed and whether it is running", () => {
+    const nodes: Node<GateNodeProps>[] = [
+      {
+        id: "c",
+        type: "clockNode",
+        position: { x: 0, y: 0 },
+        data: { label: "CLK1", state: false, period: 500, running: false },
+      },
+      { id: "t", type: "toggleNode", position: { x: 0, y: 0 }, data: { label: "I1", state: false } },
+    ];
+    const restored = transformFromPortable(JSON.parse(JSON.stringify(transformToPortable(nodes, [], { name: "t" }))));
+    assert.equal(restored.nodes[0]?.data.period, 500);
+    assert.equal(restored.nodes[0]?.data.running, false);
+    assert.equal(restored.nodes[1]?.data.period, undefined);
+  });
 });

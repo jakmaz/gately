@@ -10,6 +10,8 @@ interface NodeDataPartial {
   bits?: number;
   value?: number;
   component?: ComponentDefinition;
+  running?: boolean;
+  period?: number;
 }
 
 interface TransformMetadata {
@@ -70,6 +72,10 @@ function writeConfiguration(data: NodeDataPartial | undefined): Pick<PortableNod
     customProperties.value = data.value ?? 0;
   }
   if (data?.component) customProperties.component = data.component;
+  if (data?.period !== undefined) {
+    customProperties.period = data.period;
+    customProperties.running = data.running ?? true;
+  }
   return Object.keys(customProperties).length > 0 ? { configuration: { customProperties } } : {};
 }
 
@@ -79,12 +85,18 @@ function isComponentDefinition(value: unknown): value is ComponentDefinition {
   return typeof candidate.name === "string" && Array.isArray(candidate.nodes) && Array.isArray(candidate.edges);
 }
 
-function readConfiguration(node: PortableNode): Pick<GateNodeProps, "bits" | "value" | "component"> {
+function readConfiguration(
+  node: PortableNode,
+): Pick<GateNodeProps, "bits" | "value" | "component" | "period" | "running"> {
   const properties = node.configuration?.customProperties;
   const bits = properties?.bits;
   const value = properties?.value;
   const component = properties?.component;
+  const period = properties?.period;
+  const running = properties?.running;
   return {
+    ...(typeof period === "number" ? { period } : {}),
+    ...(typeof running === "boolean" ? { running } : {}),
     ...(typeof bits === "number" ? { bits } : {}),
     ...(typeof value === "number" ? { value } : {}),
     ...(isComponentDefinition(component) ? { component } : {}),

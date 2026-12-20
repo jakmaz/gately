@@ -913,3 +913,37 @@ describe("flip-flops and latches", () => {
     assert.equal(hasFeedback([createGateNode("g", "andGate")], []), false);
   });
 });
+
+describe("timing sources", () => {
+  it("drives gates from the state of a clock or tick node", () => {
+    for (const type of ["clockNode", "tickNode"]) {
+      const source = (state: boolean): Node<GateNodeProps> => ({
+        id: "s",
+        type,
+        position: { x: 0, y: 0 },
+        data: { label: "S", state },
+      });
+      const edges = [createEdge("s", "not", undefined, "input-0")];
+      assert.equal(
+        calculateNodeStates([source(true), createGateNode("not", "notGate")], edges)[1]?.data.state,
+        false,
+        type,
+      );
+      assert.equal(
+        calculateNodeStates([source(false), createGateNode("not", "notGate")], edges)[1]?.data.state,
+        true,
+        type,
+      );
+    }
+  });
+
+  it("keeps a clock's own state instead of recomputing it", () => {
+    const clock: Node<GateNodeProps> = {
+      id: "c",
+      type: "clockNode",
+      position: { x: 0, y: 0 },
+      data: { label: "CLK1", state: true, period: 1000 },
+    };
+    assert.equal(calculateNodeStates([clock], [])[0]?.data.state, true);
+  });
+});

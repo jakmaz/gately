@@ -22,6 +22,7 @@ import {
   TFF_GEOMETRY,
   TFFNode,
 } from "./components/nodes/sequential";
+import { CLOCK_GEOMETRY, ClockNode, DEFAULT_CLOCK_PERIOD, TICK_GEOMETRY, TickNode } from "./components/nodes/time";
 import { TOGGLE_GEOMETRY, ToggleNode } from "./components/nodes/toggle";
 import { XNOR_GEOMETRY, XNORGateNode } from "./components/nodes/xnor";
 import { XNOR3_GEOMETRY, XNOR3GateNode } from "./components/nodes/xnor3";
@@ -32,6 +33,8 @@ export const gateCatalog = {
   pushNode: { component: PushNode, geometry: PUSH_GEOMETRY, label: "Push" },
   busInputNode: { component: BusInputNode, geometry: busGeometry("input", DEFAULT_BUS_BITS), label: "Bus in" },
   busOutputNode: { component: BusOutputNode, geometry: busGeometry("output", DEFAULT_BUS_BITS), label: "Bus out" },
+  clockNode: { component: ClockNode, geometry: CLOCK_GEOMETRY, label: "Clock" },
+  tickNode: { component: TickNode, geometry: TICK_GEOMETRY, label: "Tick" },
   outputNode: { component: OutputNode, geometry: OUTPUT_GEOMETRY, label: "Output" },
   andGate: { component: ANDGateNode, geometry: AND_GEOMETRY, label: "AND" },
   orGate: { component: ORGateNode, geometry: OR_GEOMETRY, label: "OR" },
@@ -53,7 +56,8 @@ export const gateCatalog = {
 export type GateType = keyof typeof gateCatalog;
 
 /** Data a freshly added node starts with, beyond its label and state. */
-export function defaultNodeData(type: GateType): { bits?: number; value?: number } {
+export function defaultNodeData(type: GateType): { bits?: number; value?: number; period?: number; running?: boolean } {
+  if (type === "clockNode") return { period: DEFAULT_CLOCK_PERIOD, running: true };
   return type === "busInputNode"
     ? { bits: DEFAULT_BUS_BITS, value: 0 }
     : type === "busOutputNode"

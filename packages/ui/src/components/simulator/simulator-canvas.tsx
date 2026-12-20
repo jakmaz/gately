@@ -10,7 +10,7 @@ import {
   useNodesState,
 } from "@xyflow/react";
 import { LoaderCircle } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { simulateCircuit } from "../../hooks/simulator-utils";
 import { useCanvasShortcuts } from "../../hooks/use-canvas-shortcuts";
 import { useCircuitHistory } from "../../hooks/use-circuit-history";
@@ -22,6 +22,9 @@ import { nodeTypes } from "../../node-types";
 import { GRID_SIZE } from "../nodes/base/constants";
 import { Toolbar } from "./toolbar";
 import { TruthTable } from "./truth-table";
+
+const SAVE_DEBOUNCE_MS = 1000;
+const MAX_SAVE_WAIT_MS = 3000;
 
 export function SimulatorCanvas() {
   const hasMounted = useHasMounted();
@@ -37,13 +40,16 @@ export function SimulatorCanvas() {
     setEdges,
   );
 
-  // Auto-save current circuit when nodes or edges change
+  // Auto-save after a second of inactivity. A running clock changes the circuit constantly, so the
+  // wait is capped: a save is forced once the last one is MAX_SAVE_WAIT_MS old.
+  const lastSave = useRef(Date.now());
   useEffect(() => {
     if (currentFileId && (nodes.length > 0 || edges.length > 0)) {
+      const wait = Math.min(SAVE_DEBOUNCE_MS, Math.max(0, lastSave.current + MAX_SAVE_WAIT_MS - Date.now()));
       const saveTimeout = setTimeout(() => {
-        console.debug("Saving file", currentFileId);
+        lastSave.current = Date.now();
         updateFileContent(currentFileId, { nodes, edges });
-      }, 1000); // Auto-save after 1 second of inactivity
+      }, wait);
 
       return () => clearTimeout(saveTimeout);
     }

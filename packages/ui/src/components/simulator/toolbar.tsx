@@ -10,6 +10,7 @@ const sections: { title: string; gates: GateType[] }[] = [
     gates: ["buffGate", "notGate", "andGate", "nandGate", "orGate", "norGate", "xorGate", "xnorGate"],
   },
   { title: "Multiplexers", gates: ["muxGate", "dmuxGate"] },
+  { title: "Timing", gates: ["clockNode", "tickNode"] },
   { title: "Flip-flops & latches", gates: ["dffGate", "tffGate", "jkffGate", "dlatchGate"] },
 ];
 
