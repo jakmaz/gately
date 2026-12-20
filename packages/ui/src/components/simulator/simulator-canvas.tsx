@@ -20,6 +20,7 @@ import { useSettingsStore } from "../../hooks/use-settings-store";
 import { useSimulatorLogic } from "../../hooks/use-simulator-logic";
 import { nodeTypes } from "../../node-types";
 import { GRID_SIZE } from "../nodes/base/constants";
+import { CodePanel } from "./code-panel";
 import { Toolbar } from "./toolbar";
 import { TruthTable } from "./truth-table";
 
@@ -101,6 +102,14 @@ export function SimulatorCanvas() {
       >
         <Panel position="top-left">
           <Toolbar onAddGate={onAddGate} />
+        </Panel>
+        <Panel position="bottom-center">
+          <CodePanel
+            onReplace={(nextNodes, nextEdges) => {
+              setNodes(nextNodes);
+              setEdges(nextEdges);
+            }}
+          />
         </Panel>
         <Panel position="top-right">
           <TruthTable nodes={nodes} edges={edges} />

@@ -9,7 +9,10 @@
     "./utils": "./src/utils.ts",
     "./export": "./src/export/index.ts",
     "./truth-table": "./src/truth-table.ts",
-    "./terminals": "./src/terminals.ts"
+    "./terminals": "./src/terminals.ts",
+    "./circuit-text": "./src/circuit-text.ts",
+    "./circuit-layout": "./src/circuit-layout.ts",
+    "./circuit-examples": "./src/circuit-examples.ts"
   },
   "scripts": {
     "build": "tsc --build",

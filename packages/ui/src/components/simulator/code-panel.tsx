@@ -1,0 +1,201 @@
+"use client";
+
+import { CIRCUIT_EXAMPLES } from "@gately/core/circuit-examples";
+import { circuitToText, parseCircuit } from "@gately/core/circuit-text";
+import type { GateNodeProps } from "@gately/core/types";
+import { cn } from "@gately/core/utils";
+import { type Edge, type Node, useReactFlow } from "@xyflow/react";
+import { CodeXml, Download, Play, X } from "lucide-react";
+import { nanoid } from "nanoid";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { simulateCircuit } from "../../hooks/simulator-utils";
+import { useSettingsStore } from "../../hooks/use-settings-store";
+import { Button } from "../ui/button";
+import { Label } from "../ui/label";
+import { Switch } from "../ui/switch";
+import { toast } from "../ui/toast";
+
+const LIVE_DELAY_MS = 400;
+const MAX_SHOWN_ERRORS = 4;
+
+const PLACEHOLDER = `# Describe a circuit, then press Apply
+in x, y
+q = x and y
+out q`;
+
+interface CodePanelProps {
+  /** Swaps the whole circuit. React Flow's own setNodes would keep nodes that are missing from the new list. */
+  onReplace: (nodes: Node<GateNodeProps>[], edges: Edge[]) => void;
+}
+
+export function CodePanel({ onReplace }: CodePanelProps) {
+  const { getNodes, getEdges, fitView } = useReactFlow<Node<GateNodeProps>, Edge>();
+  const [open, setOpen] = useState(false);
+  const [text, setText] = useState("");
+  const [live, setLive] = useState(false);
+  const [skipped, setSkipped] = useState<string[]>([]);
+  const gutter = useRef<HTMLDivElement>(null);
+
+  const parsed = useMemo(() => (text.trim() === "" ? null : parseCircuit(text, { makeId: nanoid })), [text]);
+  const errorLines = new Set(parsed && !parsed.ok ? parsed.errors.map((error) => error.line) : []);
+  const lineCount = Math.max(text.split("\n").length, 6);
+
+  const load = () => {
+    const written = circuitToText(getNodes(), getEdges());
+    setText(written.text);
+    setSkipped(written.skipped);
+  };
+
+  const apply = useCallback(() => {
+    if (!parsed?.ok) return;
+    const hadCircuit = getNodes().length > 0;
+    const simulated = simulateCircuit(parsed.nodes, parsed.edges, useSettingsStore.getState().settings);
+    onReplace(simulated.nodes, simulated.edges);
+    requestAnimationFrame(() =>
+      fitView({ padding: { top: "80px", right: "80px", bottom: "340px", left: "340px" }, duration: 400 }),
+    );
+    if (hadCircuit && !live) {
+      toast.add({ type: "success", title: "Circuit replaced", description: "Undo with Ctrl/Cmd + Z" });
+    }
+  }, [parsed, live, getNodes, onReplace, fitView]);
+
+  // While live, every valid edit rebuilds the circuit after a short pause.
+  useEffect(() => {
+    if (!live || !parsed?.ok) return;
+    const timer = setTimeout(apply, LIVE_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [live, parsed, apply]);
+
+  if (!open) {
+    return (
+      <Button
+        variant="outline"
+        size="sm"
+        className="bg-card shadow-md"
+        onClick={() => {
+          setOpen(true);
+          if (text === "" && getNodes().length > 0) load();
+        }}
+      >
+        <CodeXml className="h-4 w-4" />
+        Code
+      </Button>
+    );
+  }
+
+  return (
+    <section
+      aria-label="Circuit code"
+      className="nowheel flex w-[44rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border bg-card shadow-md"
+    >
+      <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
+        <div>
+          <h2 className="text-sm font-semibold">Circuit code</h2>
+          <p className="mt-1 text-xs text-muted-foreground">Write the circuit as text and it is drawn for you</p>
+        </div>
+        <Button variant="ghost" size="sm" className="-mr-2 -mt-1 p-2" onClick={() => setOpen(false)} title="Close">
+          <X className="h-4 w-4" />
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-1.5 border-b px-4 py-2">
+        <span className="mr-1 text-xs text-muted-foreground">Examples</span>
+        {CIRCUIT_EXAMPLES.map((example) => (
+          <Button
+            key={example.name}
+            variant="outline"
+            size="sm"
+            className="h-6 px-2 text-xs"
+            onClick={() => {
+              setText(example.code);
+              setSkipped([]);
+            }}
+          >
+            {example.name}
+          </Button>
+        ))}
+      </div>
+
+      <div className="relative flex h-44 border-b bg-background">
+        <div
+          ref={gutter}
+          aria-hidden="true"
+          className="w-10 shrink-0 select-none overflow-hidden border-r bg-muted/30 py-2 pr-2 text-right font-mono text-xs leading-5 text-muted-foreground"
+        >
+          {Array.from({ length: lineCount }, (_, index) => index + 1).map((line) => (
+            <div key={line} className={cn(errorLines.has(line) && "font-semibold text-destructive")}>
+              {line}
+            </div>
+          ))}
+        </div>
+        <textarea
+          aria-label="Circuit code"
+          aria-invalid={parsed?.ok === false || undefined}
+          className="nodrag nopan h-full min-w-0 flex-1 resize-none bg-transparent px-3 py-2 font-mono text-xs leading-5 outline-none placeholder:text-muted-foreground/60"
+          value={text}
+          placeholder={PLACEHOLDER}
+          spellCheck={false}
+          autoCapitalize="off"
+          autoCorrect="off"
+          wrap="off"
+          onChange={(event) => {
+            setText(event.target.value);
+            setSkipped([]);
+          }}
+          onScroll={(event) => {
+            if (gutter.current) gutter.current.scrollTop = event.currentTarget.scrollTop;
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+              event.preventDefault();
+              apply();
+            }
+          }}
+        />
+      </div>
+
+      <div className="space-y-1 px-4 py-2 text-xs" aria-live="polite">
+        {parsed === null && <p className="text-muted-foreground">Pick an example, or start typing.</p>}
+        {parsed?.ok && (
+          <p className="text-muted-foreground">
+            Ready: {parsed.nodes.length} components, {parsed.edges.length} wires
+          </p>
+        )}
+        {parsed?.ok === false && (
+          <ul className="space-y-0.5 text-destructive">
+            {parsed.errors.slice(0, MAX_SHOWN_ERRORS).map((error) => (
+              <li key={`${error.line}-${error.message}`}>
+                <span className="font-mono">Line {error.line}:</span> {error.message}
+              </li>
+            ))}
+            {parsed.errors.length > MAX_SHOWN_ERRORS && (
+              <li className="text-muted-foreground">and {parsed.errors.length - MAX_SHOWN_ERRORS} more</li>
+            )}
+          </ul>
+        )}
+        {skipped.length > 0 && (
+          <p className="text-muted-foreground">Not shown as text: {skipped.join(", ")} (buses and components).</p>
+        )}
+      </div>
+
+      <div className="flex items-center justify-between gap-2 border-t p-3">
+        <div className="flex items-center gap-2">
+          <Switch id="code-live" size="sm" checked={live} onCheckedChange={setLive} />
+          <Label htmlFor="code-live" className="text-xs font-normal">
+            Update the canvas as I type
+          </Label>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" size="sm" onClick={load} title="Write the current circuit as text">
+            <Download className="h-4 w-4" />
+            Load from canvas
+          </Button>
+          <Button size="sm" disabled={!parsed?.ok} onClick={apply} title="Draw this circuit (Ctrl/Cmd + Enter)">
+            <Play className="h-4 w-4" />
+            Apply
+          </Button>
+        </div>
+      </div>
+    </section>
+  );
+}
