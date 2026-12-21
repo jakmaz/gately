@@ -7,13 +7,19 @@
     "./simulator": "./src/simulator.ts",
     "./types": "./src/types.ts",
     "./utils": "./src/utils.ts",
-    "./export": "./src/export/index.ts"
+    "./export": "./src/export/index.ts",
+    "./truth-table": "./src/truth-table.ts",
+    "./terminals": "./src/terminals.ts",
+    "./circuit-text": "./src/circuit-text.ts",
+    "./circuit-layout": "./src/circuit-layout.ts",
+    "./circuit-examples": "./src/circuit-examples.ts"
   },
   "scripts": {
     "build": "tsc --build",
     "clean": "rm -rf dist node_modules/.tmp",
     "typecheck": "bun check",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "test": "bun test"
   },
   "dependencies": {
     "@xyflow/react": "^12.10.1",

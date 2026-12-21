@@ -1,5 +1,5 @@
 import type { Edge, Node } from "@xyflow/react";
-import type { CircuitData, GateNodeProps } from "../types";
+import type { CircuitData, ComponentDefinition, GateNodeProps } from "../types";
 import type { PortableCircuit, PortableConnection, PortableNode } from "./formats";
 
 interface NodeDataPartial {
@@ -7,6 +7,12 @@ interface NodeDataPartial {
   state?: boolean;
   inputs?: boolean[];
   outputs?: boolean[];
+  bits?: number;
+  value?: number;
+  component?: ComponentDefinition;
+  running?: boolean;
+  period?: number;
+  pinNames?: string[];
 }
 
 interface TransformMetadata {
@@ -25,6 +31,7 @@ export function transformToPortable(nodes: Node[], edges: Edge[], metadata: Tran
       position: node.position,
       label: nodeData?.label || node.type || "Unknown",
       state: nodeData?.state,
+      ...writeConfiguration(nodeData),
       runtime: {
         inputs: nodeData?.inputs,
         outputs: nodeData?.outputs,
@@ -59,6 +66,47 @@ export function transformToPortable(nodes: Node[], edges: Edge[], metadata: Tran
   };
 }
 
+function writeConfiguration(data: NodeDataPartial | undefined): Pick<PortableNode, "configuration"> {
+  const customProperties: Record<string, unknown> = {};
+  if (data?.bits !== undefined) {
+    customProperties.bits = data.bits;
+    customProperties.value = data.value ?? 0;
+  }
+  if (data?.component) customProperties.component = data.component;
+  if (data?.pinNames) customProperties.pinNames = data.pinNames;
+  if (data?.period !== undefined) {
+    customProperties.period = data.period;
+    customProperties.running = data.running ?? true;
+  }
+  return Object.keys(customProperties).length > 0 ? { configuration: { customProperties } } : {};
+}
+
+function isComponentDefinition(value: unknown): value is ComponentDefinition {
+  if (typeof value !== "object" || value === null) return false;
+  const candidate = value as Partial<ComponentDefinition>;
+  return typeof candidate.name === "string" && Array.isArray(candidate.nodes) && Array.isArray(candidate.edges);
+}
+
+function readConfiguration(
+  node: PortableNode,
+): Pick<GateNodeProps, "bits" | "value" | "component" | "period" | "running" | "pinNames"> {
+  const properties = node.configuration?.customProperties;
+  const bits = properties?.bits;
+  const value = properties?.value;
+  const component = properties?.component;
+  const pinNames = properties?.pinNames;
+  const period = properties?.period;
+  const running = properties?.running;
+  return {
+    ...(Array.isArray(pinNames) && pinNames.every((name) => typeof name === "string") ? { pinNames } : {}),
+    ...(typeof period === "number" ? { period } : {}),
+    ...(typeof running === "boolean" ? { running } : {}),
+    ...(typeof bits === "number" ? { bits } : {}),
+    ...(typeof value === "number" ? { value } : {}),
+    ...(isComponentDefinition(component) ? { component } : {}),
+  };
+}
+
 // Reverse transformation (for future import)
 export function transformFromPortable(circuit: PortableCircuit): CircuitData {
   // Transform portable nodes back to ReactFlow nodes
@@ -71,6 +119,7 @@ export function transformFromPortable(circuit: PortableCircuit): CircuitData {
       state: portableNode.state || false,
       inputs: portableNode.runtime?.inputs,
       outputs: portableNode.runtime?.outputs,
+      ...readConfiguration(portableNode),
     },
   }));
 

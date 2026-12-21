@@ -207,13 +207,22 @@ export function SettingsDialog() {
                   </div>
                   <HotkeyRow action="Pan Canvas" shortcut="Space + Drag / Middle Click" />
                   <HotkeyRow action="Zoom In / Out" shortcut="Ctrl/Cmd + Scroll" />
-                  <HotkeyRow action="Fit View" shortcut="Double Click Background" />
+                  <HotkeyRow action="Fit View" shortcut="F" />
 
                   <div className="mt-8 mb-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
                     Selection & Editing
                   </div>
                   <HotkeyRow action="Select Multiple" shortcut="Shift + Drag" />
+                  <HotkeyRow action="Select All" shortcut="Cmd/Ctrl + A" />
+                  <HotkeyRow action="Copy / Paste" shortcut="Cmd/Ctrl + C / V" />
+                  <HotkeyRow action="Duplicate Selected" shortcut="Cmd/Ctrl + D" />
                   <HotkeyRow action="Delete Selected" shortcut="Backspace / Delete" />
+
+                  <div className="mt-8 mb-4 text-xs font-semibold text-muted-foreground uppercase tracking-wider">
+                    History
+                  </div>
+                  <HotkeyRow action="Undo" shortcut="Cmd/Ctrl + Z" />
+                  <HotkeyRow action="Redo" shortcut="Cmd/Ctrl + Shift + Z / Cmd/Ctrl + Y" />
                 </div>
               )}
             </div>

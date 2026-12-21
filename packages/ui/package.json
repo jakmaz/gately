@@ -17,7 +17,8 @@
     "build": "tsc --build",
     "clean": "rm -rf dist node_modules/.tmp",
     "typecheck": "bun check",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "test": "bun test"
   },
   "dependencies": {
     "@base-ui/react": "^1.5.0",

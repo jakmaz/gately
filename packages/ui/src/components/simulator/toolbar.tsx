@@ -4,12 +4,17 @@ import { type GateType, gateCatalog } from "../../node-types";
 import { GateSymbol } from "../nodes/base/gate-symbol";
 
 const sections: { title: string; gates: GateType[] }[] = [
-  { title: "Inputs & outputs", gates: ["toggleNode", "pushNode", "outputNode"] },
+  {
+    title: "Inputs & outputs",
+    gates: ["toggleNode", "pushNode", "constNode", "outputNode", "busInputNode", "busOutputNode"],
+  },
   {
     title: "Logic gates",
     gates: ["buffGate", "notGate", "andGate", "nandGate", "orGate", "norGate", "xorGate", "xnorGate"],
   },
   { title: "Multiplexers", gates: ["muxGate", "dmuxGate"] },
+  { title: "Timing", gates: ["clockNode", "tickNode"] },
+  { title: "Flip-flops & latches", gates: ["dffGate", "tffGate", "jkffGate", "dlatchGate"] },
 ];
 
 export function Toolbar({ onAddGate }: { onAddGate: (type: GateType) => void }) {

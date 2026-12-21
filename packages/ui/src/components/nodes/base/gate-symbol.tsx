@@ -21,6 +21,7 @@ export function GateSymbol({
   label?: string;
   showName?: boolean;
 }) {
+  const height = geometry.height ?? H;
   const active = Boolean(data?.state && !data.preview);
   const color = active ? "var(--signal-high)" : "var(--signal-low)";
   const strokeWidth = !data || data.preview ? 3 : 2.5;
@@ -36,8 +37,8 @@ export function GateSymbol({
   return (
     <svg
       width={size}
-      height={size}
-      viewBox={`0 0 ${W} ${H}`}
+      height={(size * height) / W}
+      viewBox={`0 0 ${W} ${height}`}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
@@ -66,6 +67,39 @@ export function GateSymbol({
       {geometry.extraPath && (
         <path d={geometry.extraPath} fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" />
       )}
+      {geometry.ports.map((port) => {
+        if (!port.pin) return null;
+        const left = port.side === "left";
+        const inset = port.pinInset ?? 5;
+        const x = left ? port.bodyX + inset : port.bodyX - inset;
+        const width = port.pin.length * 5.4;
+        return (
+          <g key={`pin-${port.id}`}>
+            <text
+              x={x}
+              y={port.y}
+              textAnchor={left ? "start" : "end"}
+              dominantBaseline="central"
+              fontFamily="var(--font-mono)"
+              fontSize="9"
+              fontWeight="500"
+              fill="var(--foreground)"
+            >
+              {port.pin}
+            </text>
+            {port.pinBar && (
+              <line
+                x1={left ? x : x - width}
+                x2={left ? x + width : x}
+                y1={port.y - 7}
+                y2={port.y - 7}
+                stroke="var(--foreground)"
+                strokeWidth="1"
+              />
+            )}
+          </g>
+        );
+      })}
       {geometry.bubble && <circle {...geometry.bubble} fill={fill} stroke={color} strokeWidth={strokeWidth} />}
       {geometry.terminal &&
         showName &&
