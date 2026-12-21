@@ -886,3 +886,68 @@ describe("examples using modules and buses", () => {
     assert.equal(q(), "1011");
   });
 });
+
+describe("modules as circuits of their own", () => {
+  const text = `module half_adder(a, b) -> (sum, carry)
+  sum = a xor b
+  carry = a and b
+end
+module inv(x) -> (y)
+  y = not x
+end
+in p, q
+s, c = half_adder(p, q)
+out s, c`;
+
+  it("returns every module, compiled, in the order written", () => {
+    const result = build(text);
+    assert.deepEqual(
+      result.modules.map((definition) => definition.name),
+      ["half_adder", "inv"],
+    );
+  });
+
+  it("returns modules nobody calls", () => {
+    const { modules } = build("module spare(a) -> (y)\n  y = a\nend");
+    assert.deepEqual(
+      modules.map((definition) => definition.name),
+      ["spare"],
+    );
+  });
+
+  it("returns no modules for a circuit without any", () => {
+    assert.deepEqual(build("in a\nout y = not a").modules, []);
+  });
+
+  it("gives each module its inputs and outputs as an ordinary circuit", () => {
+    const half = build(text).modules.find((definition) => definition.name === "half_adder");
+    assert.ok(half);
+    const terminals = getTerminals(half.nodes);
+    assert.deepEqual(
+      terminals.inputs.map((column) => column.label),
+      ["a", "b"],
+    );
+    assert.deepEqual(
+      terminals.outputs.map((column) => column.label),
+      ["sum", "carry"],
+    );
+    // As a standalone circuit it behaves like the module: columns are a, b | sum, carry.
+    const rows = computeRows(half.nodes, half.edges, terminals).map((row) =>
+      [...row.inputs, ...row.outputs].map(Number).join(""),
+    );
+    assert.deepEqual(rows, ["0000", "0110", "1010", "1101"]);
+  });
+
+  it("keeps a module's header order even when the layout would reorder it", () => {
+    const { modules } = build("module m(a, b, c) -> (x, y)\n  x = not c\n  y = a and b\nend");
+    const terminals = getTerminals(modules[0]?.nodes ?? []);
+    assert.deepEqual(
+      terminals.inputs.map((column) => column.label),
+      ["a", "b", "c"],
+    );
+    assert.deepEqual(
+      terminals.outputs.map((column) => column.label),
+      ["x", "y"],
+    );
+  });
+});

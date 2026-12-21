@@ -3,7 +3,7 @@ import { layoutCircuit } from "./circuit-layout";
 import { buildScope, type Context, compileModule } from "./circuit-text/build";
 import { GATES } from "./circuit-text/gates";
 import { type ParseError, parseProgram } from "./circuit-text/syntax";
-import type { GateNodeProps } from "./types";
+import type { ComponentDefinition, GateNodeProps } from "./types";
 
 export { circuitToText, type DecompileResult } from "./circuit-text/decompile";
 export type { ParseError } from "./circuit-text/syntax";
@@ -37,7 +37,13 @@ export type { ParseError } from "./circuit-text/syntax";
  */
 
 export type ParseResult =
-  | { ok: true; nodes: Node<GateNodeProps>[]; edges: Edge[] }
+  | {
+      ok: true;
+      nodes: Node<GateNodeProps>[];
+      edges: Edge[];
+      /** Every module in the text, compiled, in the order they were written. Each one is a circuit on its own. */
+      modules: ComponentDefinition[];
+    }
   | { ok: false; errors: ParseError[] };
 
 export interface ParseOptions {
@@ -84,5 +90,9 @@ export function parseCircuit(text: string, options: ParseOptions = {}): ParseRes
     const errors = [...context.errors].sort((a, b) => a.line - b.line || (a.column ?? 0) - (b.column ?? 0));
     return { ok: false, errors };
   }
-  return { ok: true, nodes: layoutCircuit(main.nodes, main.edges), edges: main.edges };
+  const modules = [...context.modules.keys()].flatMap((name) => {
+    const definition = context.compiled.get(name);
+    return definition ? [definition] : [];
+  });
+  return { ok: true, nodes: layoutCircuit(main.nodes, main.edges), edges: main.edges, modules };
 }

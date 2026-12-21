@@ -2,13 +2,14 @@
 
 import { CIRCUIT_EXAMPLES } from "@gately/core/circuit-examples";
 import { circuitToText, parseCircuit } from "@gately/core/circuit-text";
-import type { GateNodeProps } from "@gately/core/types";
+import type { ComponentDefinition, GateNodeProps } from "@gately/core/types";
 import { cn } from "@gately/core/utils";
 import { type Edge, type Node, useReactFlow } from "@xyflow/react";
-import { CircleHelp, CodeXml, Download, Play, X } from "lucide-react";
+import { Blocks, CircleHelp, CodeXml, Download, Play, X } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { simulateCircuit } from "../../hooks/simulator-utils";
+import { LIBRARY_FOLDER_NAME, saveToLibrary } from "../../hooks/use-file-system";
 import { useSettingsStore } from "../../hooks/use-settings-store";
 import { Button } from "../ui/button";
 import { Label } from "../ui/label";
@@ -65,6 +66,25 @@ export function CodePanel({ onReplace }: CodePanelProps) {
     const written = circuitToText(getNodes(), getEdges());
     setText(written.text);
     setSkipped(written.skipped);
+  };
+
+  const modules = parsed?.ok ? parsed.modules : [];
+
+  // A module is a circuit on its own, so it can be kept as a file next to the others and reused from there.
+  const saveModule = (definition: ComponentDefinition) => {
+    const saved = saveToLibrary(definition.name, {
+      nodes: definition.nodes.map((node) => ({ ...node, selected: false })),
+      edges: definition.edges,
+    });
+    if ("error" in saved) {
+      toast.add({ type: "error", title: `Could not save ${definition.name}`, description: saved.error });
+      return;
+    }
+    toast.add({
+      type: "success",
+      title: `Saved "${saved.name}" to ${LIBRARY_FOLDER_NAME}`,
+      description: 'Open the file menu and choose "Use as component" to place it in a circuit',
+    });
   };
 
   const apply = useCallback(() => {
@@ -241,6 +261,25 @@ export function CodePanel({ onReplace }: CodePanelProps) {
           <p className="text-muted-foreground">Not shown as text: {skipped.join(", ")} (buses and components).</p>
         )}
       </div>
+
+      {modules.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 border-t px-4 py-2">
+          <span className="mr-1 text-xs text-muted-foreground">Parts</span>
+          {modules.map((definition) => (
+            <Button
+              key={definition.name}
+              variant="outline"
+              size="sm"
+              className="h-6 px-2 font-mono text-xs"
+              title={`Save ${definition.name} as its own circuit in ${LIBRARY_FOLDER_NAME}`}
+              onClick={() => saveModule(definition)}
+            >
+              <Blocks className="h-3.5 w-3.5" />
+              {definition.name}
+            </Button>
+          ))}
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-2 border-t p-3">
         <div className="flex items-center gap-2">

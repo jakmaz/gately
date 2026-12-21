@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { beforeEach, describe, it } from "node:test";
-import { type FileNode, MAX_ITEM_NAME_LENGTH, useFileSystem } from "../src/hooks/use-file-system";
+import { type FileNode, MAX_ITEM_NAME_LENGTH, saveToLibrary, useFileSystem } from "../src/hooks/use-file-system";
 
 beforeEach(() => {
   useFileSystem.setState({ fileTree: [], currentFileId: null, ready: true });
@@ -154,5 +154,73 @@ describe("deletion", () => {
       assert.equal(useFileSystem.getState().currentFileId, null);
       assert.equal(useFileSystem.getState().getCurrentFile(), undefined);
     }
+  });
+});
+
+describe("saving to the library", () => {
+  const circuit = {
+    nodes: [{ id: "n", type: "toggleNode", position: { x: 0, y: 0 }, data: { label: "a", state: false } }],
+    edges: [],
+  };
+  const library = (): FileNode[] => {
+    const folder = useFileSystem.getState().fileTree.find((item) => item.name === "My Circuits");
+    return folder?.children ?? [];
+  };
+
+  it("puts the circuit in My Circuits, next to the others", () => {
+    useFileSystem.setState({
+      fileTree: [{ id: "lib", name: "My Circuits", type: "directory", isOpen: true, children: [] }],
+    });
+    assert.deepEqual(saveToLibrary("half_adder", circuit), { name: "half_adder" });
+    assert.deepEqual(
+      library().map((item) => [item.name, item.type]),
+      [["half_adder", "file"]],
+    );
+    assert.deepEqual(library()[0]?.data, circuit);
+  });
+
+  it("never replaces a circuit that already has the name", () => {
+    useFileSystem.setState({
+      fileTree: [
+        {
+          id: "lib",
+          name: "My Circuits",
+          type: "directory",
+          children: [{ id: "mine", name: "Adder", type: "file", data: { nodes: [], edges: [] } }],
+        },
+      ],
+    });
+    assert.deepEqual(saveToLibrary("Adder", circuit), { name: "Adder 2" });
+    assert.deepEqual(saveToLibrary("adder", circuit), { name: "adder 3" });
+    assert.deepEqual(
+      library().map((item) => item.name),
+      ["Adder", "Adder 2", "adder 3"],
+    );
+    assert.deepEqual(library()[0]?.data, { nodes: [], edges: [] }, "the original is untouched");
+  });
+
+  it("falls back to the first folder, then to the top level", () => {
+    useFileSystem.setState({ fileTree: [{ id: "other", name: "Experiments", type: "directory", children: [] }] });
+    saveToLibrary("a", circuit);
+    assert.equal(useFileSystem.getState().fileTree[0]?.children?.[0]?.name, "a");
+
+    useFileSystem.setState({ fileTree: [] });
+    saveToLibrary("b", circuit);
+    assert.equal(useFileSystem.getState().fileTree[0]?.name, "b");
+  });
+
+  it("reports names that cannot be used instead of looping", () => {
+    useFileSystem.setState({ fileTree: [] });
+    assert.deepEqual(saveToLibrary("  ", circuit), { error: "Enter a name." });
+    assert.deepEqual(saveToLibrary("a/b", circuit), { error: "Names cannot be . or .. or contain / or \\." });
+  });
+
+  it("shortens very long names to leave room for the number", () => {
+    useFileSystem.setState({ fileTree: [] });
+    const long = "x".repeat(MAX_ITEM_NAME_LENGTH + 20);
+    const first = saveToLibrary(long, circuit);
+    const second = saveToLibrary(long, circuit);
+    assert.ok("name" in first && first.name.length <= MAX_ITEM_NAME_LENGTH);
+    assert.ok("name" in second && second.name.length <= MAX_ITEM_NAME_LENGTH && second.name.endsWith(" 2"));
   });
 });

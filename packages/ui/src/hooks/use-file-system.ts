@@ -5,6 +5,9 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
 export const MAX_ITEM_NAME_LENGTH = 100;
+export const LIBRARY_FOLDER_NAME = "My Circuits";
+const DUPLICATE_NAME_ERROR = "An item with this name already exists.";
+const MAX_SAVE_ATTEMPTS = 99;
 
 export interface FileNode {
   id: string;
@@ -172,6 +175,30 @@ export function findParentId(tree: FileNode[], itemId: string, parentId: string 
   return null;
 }
 
+/**
+ * Saves a circuit as a new file in My Circuits (or the first folder, or the top level when there is none).
+ * It never replaces a file: when the name is taken it uses "Name 2", "Name 3" and so on.
+ */
+export function saveToLibrary(
+  name: string,
+  data: { nodes: Node<GateNodeProps>[]; edges: Edge[] },
+): { name: string } | { error: string } {
+  const { fileTree, createItem } = useFileSystem.getState();
+  const folder =
+    fileTree.find((item) => item.type === "directory" && item.name === LIBRARY_FOLDER_NAME) ??
+    fileTree.find((item) => item.type === "directory");
+  // Leave room for a " 99" suffix.
+  const base = name.trim().slice(0, MAX_ITEM_NAME_LENGTH - 3);
+
+  for (let copy = 1; copy <= MAX_SAVE_ATTEMPTS; copy++) {
+    const candidate = copy === 1 ? base : `${base} ${copy}`;
+    const error = createItem(folder?.id ?? null, { id: nanoid(), name: candidate, type: "file", data });
+    if (error === null) return { name: candidate };
+    if (error !== DUPLICATE_NAME_ERROR) return { error };
+  }
+  return { error: `There are already ${MAX_SAVE_ATTEMPTS} circuits named "${base}".` };
+}
+
 function validateItemName(tree: FileNode[], parentId: string | null, name: string, itemId?: string): string | null {
   const trimmedName = name.trim();
   if (!trimmedName) return "Enter a name.";
@@ -184,7 +211,7 @@ function validateItemName(tree: FileNode[], parentId: string | null, name: strin
   if (parentId !== null && parent?.type !== "directory") return "This folder no longer exists.";
   const siblings = parent ? (parent.children ?? []) : tree;
   if (siblings.some((item) => item.id !== itemId && item.name.toLowerCase() === trimmedName.toLowerCase())) {
-    return "An item with this name already exists.";
+    return DUPLICATE_NAME_ERROR;
   }
   return null;
 }
