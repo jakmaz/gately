@@ -72,6 +72,18 @@ export interface BuiltScope {
   outputIds: string[];
 }
 
+/**
+ * Builds the circuit a list of statements describes. It works in three steps:
+ *
+ * 1. Definitions: every name is registered with its width, and statements are only read, not built. This is
+ *    why a signal can be used before it is defined, and why `q = nor(r, qn)` can mention `qn` first.
+ * 2. Building: expressions become gates. A signal is a list of bits (a "vector"); a gate on a vector makes one
+ *    gate per bit. References to names are recorded as pending wires.
+ * 3. Wiring: pending wires are resolved to real node handles, following aliases (`b = a`), and constants
+ *    get their shared node.
+ *
+ * A module body is built the same way, with its header's pins as the inputs and outputs.
+ */
 export function buildScope(ctx: Context, statements: Statement[], scope: Scope): BuiltScope {
   const nodes: Node<GateNodeProps>[] = [];
   const wires: { source: Source; target: string; handle: string }[] = [];
@@ -150,6 +162,8 @@ export function buildScope(ctx: Context, statements: Statement[], scope: Scope):
     }
   }
 
+  // Widths come before building because a gate's size depends on its inputs: `y = a and b` makes 4 gates when
+  // a is 4 bits. A name defined through itself (a latch) has no width of its own to learn, so it is skipped.
   const widthCache = new Map<string, number>();
   const resolving = new Set<string>();
 
@@ -213,8 +227,14 @@ export function buildScope(ctx: Context, statements: Statement[], scope: Scope):
 
   // --- building ------------------------------------------------------------------------------
 
+  /** A gate that could not be built still yields outputs, so one mistake does not cause a cascade of errors. */
   const noOutputs = (count: number): Vec[] => Array.from({ length: count }, () => [NONE]);
 
+  /**
+   * One gate per bit. Narrower inputs are repeated across the width: a single bit applies to every bit of a bus.
+   * Scalar pins (a clock, a select) are shared by all the bits. `targets` are the names being assigned, so the
+   * gates carry them as labels and a written-back circuit keeps its names.
+   */
   function gate(fn: string, args: Vec[], col: number, targets?: string[]): Vec[] {
     const spec = GATES[fn];
     if (!spec) return [[NONE]];
@@ -269,6 +289,7 @@ export function buildScope(ctx: Context, statements: Statement[], scope: Scope):
     return outputs;
   }
 
+  /** A call to a module: one component node whose pins are the module's inputs and outputs, bus bits included. */
   function instance(name: string, args: Vec[], col: number, targets?: string[]): Vec[] {
     const declaration = ctx.modules.get(name);
     if (!declaration) {
@@ -391,7 +412,7 @@ export function buildScope(ctx: Context, statements: Statement[], scope: Scope):
 
   const refVector = (name: string, col: number): Vec => one({ kind: "ref", name, col });
 
-  // Module inputs come first so they are the component's inputs in the order they were declared.
+  // A module's inputs are created first, in header order. Their order is what a component's pins follow.
   for (const param of moduleDef?.params ?? []) {
     if (rejected.has(param)) continue;
     const width = paramWidths.get(param) ?? 1;

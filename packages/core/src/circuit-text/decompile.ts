@@ -81,6 +81,11 @@ interface Scope {
   results: string[];
 }
 
+/**
+ * Writes one scope (the main circuit, or the inside of a component) as statements. The hard part is naming,
+ * because a canvas circuit has labels but no signal names: inputs keep their label, a gate that feeds an
+ * output takes that output's name so the pair reads as one signal, and the rest get `g1`, `g2`, ...
+ */
 function writeScope(nodes: Node<GateNodeProps>[], edges: Edge[], kind: "main" | "module", registry: Registry): Scope {
   const inModule = kind === "module";
   const used = new Set<string>();
@@ -133,7 +138,8 @@ function writeScope(nodes: Node<GateNodeProps>[], edges: Edge[], kind: "main" | 
     if (node.type === "busInputNode") busWidths.set(name, clampBits(node.data.bits));
   }
 
-  // A gate or component output that feeds an output node takes that output's name, so the two read as one signal.
+  // Claim names before generating any, so `out sum` and the gate behind it end up as one `sum` instead of
+  // `sum = g1` followed by `out sum`.
   const claimed = new Map<string, string>();
   for (const sink of supported.filter((candidate) => candidate.type === "outputNode")) {
     const source = incoming.get(sink.id)?.get(0);
@@ -233,7 +239,10 @@ function writeScope(nodes: Node<GateNodeProps>[], edges: Edge[], kind: "main" | 
     }
   };
 
-  /** Writes several bits as one value: a[3], a[2], a[1], a[0] collapses to a; anything else becomes {…}. */
+  /**
+   * Writes several bits as one value: a[3], a[2], a[1], a[0] collapses to a, but only when `a` really is that
+   * wide (a[3:0] of an 8-bit bus must stay a slice). Anything else becomes a {…} join.
+   */
   const together = (refs: string[]): string => {
     const [first] = refs;
     if (first === undefined) return "_";
@@ -352,7 +361,10 @@ function writeScope(nodes: Node<GateNodeProps>[], edges: Edge[], kind: "main" | 
   return { lines, params, results };
 }
 
-/** Writes a component as a module and returns its name; the same component is written once. */
+/**
+ * Writes a component as a module and returns its name. Components with the same structure share one module,
+ * even when their nodes hold different states; nested components are written first so they exist when used.
+ */
 function moduleFor(definition: ComponentDefinition, registry: Registry): string {
   const key = structureKey(definition);
   const existing = registry.modules.get(key);

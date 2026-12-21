@@ -9,6 +9,8 @@ export interface ParseError {
   message: string;
 }
 
+// Operators bind in three levels, loosest first: or/nor, then xor/xnor, then and/nand. `not` binds tightest.
+// So `a or b and c` means `a or (b and c)`, as in most hardware languages.
 const SYMBOL_OPERATORS: Record<string, string> = { "|": "or", "^": "xor", "&": "and" };
 const OR_LEVEL = new Set(["or", "nor"]);
 const XOR_LEVEL = new Set(["xor", "xnor"]);
@@ -16,6 +18,10 @@ const AND_LEVEL = new Set(["and", "nand"]);
 
 const BASES: Record<string, number> = { b: 2, o: 8, d: 10, h: 16 };
 
+/**
+ * Reads a number as bits, most significant first. A bare 0 or 1 is one bit; anything wider must say how
+ * wide it is (4'd5, 4'hA, 0b0101, 0xF), because "5" alone could be 3 bits or 32.
+ */
 function literal(token: Token): boolean[] {
   const text = token.text;
   const fail = (message: string) => new SyntaxFailure(message, token.line, token.col);
@@ -68,6 +74,7 @@ function period(token: Token): number {
   return value;
 }
 
+/** Reads the tokens of one line into a statement or expression. Errors are thrown as SyntaxFailure with a column. */
 class LineParser {
   private position = 0;
 
@@ -164,7 +171,8 @@ class LineParser {
     const first = this.peek();
     if (!first) throw this.fail("Empty statement");
     const word = first.kind === "ident" ? first.text.toLowerCase() : "";
-    // A keyword starts a declaration only when a name follows; otherwise it is a misuse of a reserved word.
+    // A keyword starts a declaration only when a name follows (`in a`). Without one, as in `in = 1`, the line is
+    // parsed as an assignment so the reserved-word error points at the keyword.
     const declaration = KEYWORDS.has(word) && this.peek(1)?.kind === "ident";
 
     if (declaration && (word === "in" || word === "input")) {
@@ -216,6 +224,7 @@ class LineParser {
     }
 
     const targets = this.names();
+    // `q <= d on clk` is a register. `on` is not reserved: it only means something right here, after the data.
     if (this.isSymbol("<=")) {
       const arrow = this.next();
       const [target] = targets;
@@ -352,7 +361,7 @@ class LineParser {
         }
       }
       this.expectSymbol(")");
-      // Built-in gates are case-insensitive; the build step decides whether a name is a module.
+      // Built-in gates are case-insensitive (AND(a, b) works), but module names keep their case.
       const fn = GATES[token.text.toLowerCase()] ? token.text.toLowerCase() : token.text;
       return { kind: "call", fn, args, col: token.col };
     }

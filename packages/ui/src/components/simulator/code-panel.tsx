@@ -80,7 +80,8 @@ export function CodePanel({ onReplace }: CodePanelProps) {
     }
   }, [parsed, live, getNodes, onReplace, fitView]);
 
-  // While live, every valid edit rebuilds the circuit after a short pause.
+  // While live, every valid edit rebuilds the circuit after a short pause. This replaces the whole circuit, so
+  // toggle states and flip-flop contents start over with each rebuild.
   useEffect(() => {
     if (!live || !parsed?.ok) return;
     const timer = setTimeout(apply, LIVE_DELAY_MS);
@@ -170,6 +171,9 @@ export function CodePanel({ onReplace }: CodePanelProps) {
             </div>
           ))}
         </div>
+        {/* The colors come from a <pre> drawn behind a transparent <textarea>: the textarea keeps typing, selection
+            and the caret working natively, and the <pre> only paints. Both use the same font, padding and
+            scroll position, which onScroll keeps in step. */}
         <div className="relative min-w-0 flex-1">
           <pre
             ref={highlight}

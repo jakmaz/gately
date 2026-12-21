@@ -38,7 +38,8 @@ export function layoutCircuit(nodes: Node<GateNodeProps>[], edges: Edge[]): Node
     incoming.set(wire.target, [...(incoming.get(wire.target) ?? []), wire.source]);
   }
 
-  // Find wires that close a loop, so levels can be computed on what is left.
+  // Levels are "longest path from a source", which only exists without loops. Cut each loop at the wire that
+  // closes it, then lay the rest out normally; the cut wire is drawn going backwards.
   const backEdges = new Set<string>();
   const state = new Map<string, "active" | "done">();
   const visit = (id: string) => {
