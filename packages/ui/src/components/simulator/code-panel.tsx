@@ -14,6 +14,7 @@ import { Button } from "../ui/button";
 import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
 import { toast } from "../ui/toast";
+import { HighlightedCode } from "./code-highlight";
 
 const LIVE_DELAY_MS = 400;
 const MAX_SHOWN_ERRORS = 4;
@@ -53,9 +54,11 @@ export function CodePanel({ onReplace }: CodePanelProps) {
   const [help, setHelp] = useState(false);
   const [skipped, setSkipped] = useState<string[]>([]);
   const gutter = useRef<HTMLDivElement>(null);
+  const highlight = useRef<HTMLPreElement>(null);
 
   const parsed = useMemo(() => (text.trim() === "" ? null : parseCircuit(text, { makeId: nanoid })), [text]);
-  const errorLines = new Set(parsed && !parsed.ok ? parsed.errors.map((error) => error.line) : []);
+  const errorList = parsed && !parsed.ok ? parsed.errors : [];
+  const errorLines = new Set(errorList.map((error) => error.line));
   const lineCount = Math.max(text.split("\n").length, 6);
 
   const load = () => {
@@ -104,7 +107,7 @@ export function CodePanel({ onReplace }: CodePanelProps) {
   return (
     <section
       aria-label="Circuit code"
-      className="nowheel flex w-[44rem] max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-xl border bg-card shadow-md"
+      className="nowheel flex max-h-[calc(100dvh-6rem)] w-[44rem] max-w-[calc(100vw-2rem)] flex-col overflow-y-auto rounded-xl border bg-card shadow-md"
     >
       <div className="flex items-start justify-between gap-2 border-b px-4 py-3">
         <div>
@@ -167,30 +170,44 @@ export function CodePanel({ onReplace }: CodePanelProps) {
             </div>
           ))}
         </div>
-        <textarea
-          aria-label="Circuit code"
-          aria-invalid={parsed?.ok === false || undefined}
-          className="nodrag nopan h-full min-w-0 flex-1 resize-none bg-transparent px-3 py-2 font-mono text-xs leading-5 outline-none placeholder:text-muted-foreground/60"
-          value={text}
-          placeholder={PLACEHOLDER}
-          spellCheck={false}
-          autoCapitalize="off"
-          autoCorrect="off"
-          wrap="off"
-          onChange={(event) => {
-            setText(event.target.value);
-            setSkipped([]);
-          }}
-          onScroll={(event) => {
-            if (gutter.current) gutter.current.scrollTop = event.currentTarget.scrollTop;
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
-              event.preventDefault();
-              apply();
-            }
-          }}
-        />
+        <div className="relative min-w-0 flex-1">
+          <pre
+            ref={highlight}
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0 overflow-hidden whitespace-pre px-3 py-2 font-mono text-xs leading-5"
+          >
+            <HighlightedCode text={text} errors={errorList} />
+          </pre>
+          <textarea
+            aria-label="Circuit code"
+            aria-invalid={parsed?.ok === false || undefined}
+            className="nodrag nopan absolute inset-0 h-full w-full resize-none whitespace-pre bg-transparent px-3 py-2 font-mono text-xs leading-5 text-transparent caret-foreground outline-none selection:bg-primary/25 placeholder:text-muted-foreground/60"
+            value={text}
+            placeholder={PLACEHOLDER}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            wrap="off"
+            onChange={(event) => {
+              setText(event.target.value);
+              setSkipped([]);
+            }}
+            onScroll={(event) => {
+              const { scrollTop, scrollLeft } = event.currentTarget;
+              if (gutter.current) gutter.current.scrollTop = scrollTop;
+              if (highlight.current) {
+                highlight.current.scrollTop = scrollTop;
+                highlight.current.scrollLeft = scrollLeft;
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                apply();
+              }
+            }}
+          />
+        </div>
       </div>
 
       <div className="space-y-1 px-4 py-2 text-xs" aria-live="polite">
