@@ -20,6 +20,8 @@ export interface GateNodeProps {
   memory?: { q: boolean; clock?: boolean };
   /** The circuit behind a custom component node. Its gates keep their state between evaluations. */
   component?: ComponentDefinition;
+  /** Names given to the outputs of a gate written in the circuit language, so they survive being written back. */
+  pinNames?: string[];
   /** Width of a bus input or output node. */
   bits?: number;
   /** Value held by a bus input node, as an unsigned integer. */

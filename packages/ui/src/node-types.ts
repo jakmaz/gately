@@ -1,8 +1,10 @@
 import { DEFAULT_BUS_BITS } from "@gately/core/simulator";
+import type { GateNodeProps } from "@gately/core/types";
 import type { NodeTypes } from "@xyflow/react";
 import { AND_GEOMETRY, ANDGateNode } from "./components/nodes/and";
 import { BUFF_GEOMETRY, BUFFGateNode } from "./components/nodes/buff";
 import { BusInputNode, BusOutputNode, busGeometry } from "./components/nodes/bus";
+import { CONSTANT_GEOMETRY, ConstantNode } from "./components/nodes/constant";
 import { CustomNode } from "./components/nodes/custom";
 import { DMUX_GEOMETRY, DMUXGateNode } from "./components/nodes/dmux";
 import { MUX_GEOMETRY, MUXGateNode } from "./components/nodes/mux";
@@ -35,6 +37,7 @@ export const gateCatalog = {
   busOutputNode: { component: BusOutputNode, geometry: busGeometry("output", DEFAULT_BUS_BITS), label: "Bus out" },
   clockNode: { component: ClockNode, geometry: CLOCK_GEOMETRY, label: "Clock" },
   tickNode: { component: TickNode, geometry: TICK_GEOMETRY, label: "Tick" },
+  constNode: { component: ConstantNode, geometry: CONSTANT_GEOMETRY, label: "Constant" },
   outputNode: { component: OutputNode, geometry: OUTPUT_GEOMETRY, label: "Output" },
   andGate: { component: ANDGateNode, geometry: AND_GEOMETRY, label: "AND" },
   orGate: { component: ORGateNode, geometry: OR_GEOMETRY, label: "OR" },
@@ -56,13 +59,19 @@ export const gateCatalog = {
 export type GateType = keyof typeof gateCatalog;
 
 /** Data a freshly added node starts with, beyond its label and state. */
-export function defaultNodeData(type: GateType): { bits?: number; value?: number; period?: number; running?: boolean } {
-  if (type === "clockNode") return { period: DEFAULT_CLOCK_PERIOD, running: true };
-  return type === "busInputNode"
-    ? { bits: DEFAULT_BUS_BITS, value: 0 }
-    : type === "busOutputNode"
-      ? { bits: DEFAULT_BUS_BITS }
-      : {};
+export function defaultNodeData(type: GateType): Partial<GateNodeProps> {
+  switch (type) {
+    case "clockNode":
+      return { period: DEFAULT_CLOCK_PERIOD, running: true };
+    case "busInputNode":
+      return { bits: DEFAULT_BUS_BITS, value: 0 };
+    case "busOutputNode":
+      return { bits: DEFAULT_BUS_BITS };
+    case "constNode":
+      return { label: "1", state: true };
+    default:
+      return {};
+  }
 }
 
 export function isGateType(value: string): value is GateType {

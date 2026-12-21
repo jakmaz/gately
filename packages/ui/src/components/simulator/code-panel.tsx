@@ -5,7 +5,7 @@ import { circuitToText, parseCircuit } from "@gately/core/circuit-text";
 import type { GateNodeProps } from "@gately/core/types";
 import { cn } from "@gately/core/utils";
 import { type Edge, type Node, useReactFlow } from "@xyflow/react";
-import { CodeXml, Download, Play, X } from "lucide-react";
+import { CircleHelp, CodeXml, Download, Play, X } from "lucide-react";
 import { nanoid } from "nanoid";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { simulateCircuit } from "../../hooks/simulator-utils";
@@ -17,6 +17,23 @@ import { toast } from "../ui/toast";
 
 const LIVE_DELAY_MS = 400;
 const MAX_SHOWN_ERRORS = 4;
+
+const SYNTAX: { title: string; lines: string[] }[] = [
+  { title: "Inputs", lines: ["in a, b", "in x[4] = 4'd5", "push p", "clock clk 2hz", "tick step"] },
+  {
+    title: "Gates",
+    lines: ["y = a and b or not c", "y = a & b | !c", "y = mux(a, b, s)", "q, qn = dff(d, clk)", "q <= d on clk"],
+  },
+  {
+    title: "Numbers and buses",
+    lines: ["1   0   4'b0101   4'd5   0xF", "a[2]   a[3:1]   {a, b}", "y = a & b   (bit by bit)"],
+  },
+  {
+    title: "Parts",
+    lines: ["module add(a, b) -> (s, c)", "  s = a xor b", "  c = a and b", "end", "s, c = add(x, y)"],
+  },
+  { title: "Outputs", lines: ["out y", "out y = a and b", "_  is an unconnected pin"] },
+];
 
 const PLACEHOLDER = `# Describe a circuit, then press Apply
 in x, y
@@ -33,6 +50,7 @@ export function CodePanel({ onReplace }: CodePanelProps) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [live, setLive] = useState(false);
+  const [help, setHelp] = useState(false);
   const [skipped, setSkipped] = useState<string[]>([]);
   const gutter = useRef<HTMLDivElement>(null);
 
@@ -114,7 +132,28 @@ export function CodePanel({ onReplace }: CodePanelProps) {
             {example.name}
           </Button>
         ))}
+        <Button
+          variant={help ? "secondary" : "ghost"}
+          size="sm"
+          className="ml-auto h-6 px-2 text-xs"
+          aria-expanded={help}
+          onClick={() => setHelp(!help)}
+        >
+          <CircleHelp className="h-3.5 w-3.5" />
+          Syntax
+        </Button>
       </div>
+
+      {help && (
+        <div className="grid max-h-40 grid-cols-2 gap-x-6 gap-y-3 overflow-y-auto border-b bg-muted/20 px-4 py-3 sm:grid-cols-3">
+          {SYNTAX.map((group) => (
+            <div key={group.title}>
+              <h3 className="mb-1 text-xs font-medium text-muted-foreground">{group.title}</h3>
+              <pre className="whitespace-pre-wrap font-mono text-[11px] leading-5">{group.lines.join("\n")}</pre>
+            </div>
+          ))}
+        </div>
+      )}
 
       <div className="relative flex h-44 border-b bg-background">
         <div
@@ -164,8 +203,12 @@ export function CodePanel({ onReplace }: CodePanelProps) {
         {parsed?.ok === false && (
           <ul className="space-y-0.5 text-destructive">
             {parsed.errors.slice(0, MAX_SHOWN_ERRORS).map((error) => (
-              <li key={`${error.line}-${error.message}`}>
-                <span className="font-mono">Line {error.line}:</span> {error.message}
+              <li key={`${error.line}-${error.column}-${error.message}`}>
+                <span className="font-mono">
+                  Line {error.line}
+                  {error.column ? `, col ${error.column}` : ""}:
+                </span>{" "}
+                {error.message}
               </li>
             ))}
             {parsed.errors.length > MAX_SHOWN_ERRORS && (

@@ -12,6 +12,7 @@ interface NodeDataPartial {
   component?: ComponentDefinition;
   running?: boolean;
   period?: number;
+  pinNames?: string[];
 }
 
 interface TransformMetadata {
@@ -72,6 +73,7 @@ function writeConfiguration(data: NodeDataPartial | undefined): Pick<PortableNod
     customProperties.value = data.value ?? 0;
   }
   if (data?.component) customProperties.component = data.component;
+  if (data?.pinNames) customProperties.pinNames = data.pinNames;
   if (data?.period !== undefined) {
     customProperties.period = data.period;
     customProperties.running = data.running ?? true;
@@ -87,14 +89,16 @@ function isComponentDefinition(value: unknown): value is ComponentDefinition {
 
 function readConfiguration(
   node: PortableNode,
-): Pick<GateNodeProps, "bits" | "value" | "component" | "period" | "running"> {
+): Pick<GateNodeProps, "bits" | "value" | "component" | "period" | "running" | "pinNames"> {
   const properties = node.configuration?.customProperties;
   const bits = properties?.bits;
   const value = properties?.value;
   const component = properties?.component;
+  const pinNames = properties?.pinNames;
   const period = properties?.period;
   const running = properties?.running;
   return {
+    ...(Array.isArray(pinNames) && pinNames.every((name) => typeof name === "string") ? { pinNames } : {}),
     ...(typeof period === "number" ? { period } : {}),
     ...(typeof running === "boolean" ? { running } : {}),
     ...(typeof bits === "number" ? { bits } : {}),

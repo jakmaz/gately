@@ -1,12 +1,25 @@
 import type { Edge, Node } from "@xyflow/react";
+import { clampBits } from "./bits";
+import { getTerminals } from "./terminals";
 import type { GateNodeProps } from "./types";
 
 const COLUMN_WIDTH = 240;
-const ROW_HEIGHT = 120;
+const ROW_GAP = 40;
+const DEFAULT_HEIGHT = 80;
 const GRID = 20;
 const SWEEPS = 4;
 
 const snap = (value: number) => Math.round(value / GRID) * GRID;
+
+/** Height of a node on the canvas: buses and components get a row of ports per bit or pin. */
+export function nodeHeight(node: Node<GateNodeProps>): number {
+  if (node.type === "busInputNode" || node.type === "busOutputNode") return (clampBits(node.data.bits) + 1) * GRID;
+  if (node.type === "customNode" && node.data.component) {
+    const { inputs, outputs } = getTerminals(node.data.component.nodes);
+    return (Math.max(inputs.length, outputs.length, 1) + 1) * GRID;
+  }
+  return DEFAULT_HEIGHT;
+}
 
 /**
  * Lays a circuit out left to right: sources on the left, outputs on the right, every gate one column
@@ -91,15 +104,20 @@ export function layoutCircuit(nodes: Node<GateNodeProps>[], edges: Edge[]): Node
     for (const column of [...columnNumbers].reverse().slice(1)) reorder(column, outgoing);
   }
 
-  const tallest = Math.max(1, ...[...columns.values()].map((members) => members.length));
+  const height = new Map(nodes.map((node) => [node.id, nodeHeight(node)]));
+  const columnHeight = (members: string[]) =>
+    members.reduce((sum, id) => sum + (height.get(id) ?? DEFAULT_HEIGHT), 0) +
+    Math.max(0, members.length - 1) * ROW_GAP;
+  const tallest = Math.max(DEFAULT_HEIGHT, ...[...columns.values()].map(columnHeight));
   const position = new Map<string, { x: number; y: number }>();
   for (const column of columnNumbers) {
     const members = columns.get(column) ?? [];
     // Center shorter columns against the tallest one.
-    const offset = ((tallest - members.length) * ROW_HEIGHT) / 2;
-    members.forEach((id, index) => {
-      position.set(id, { x: snap(columnNumbers.indexOf(column) * COLUMN_WIDTH), y: snap(offset + index * ROW_HEIGHT) });
-    });
+    let y = (tallest - columnHeight(members)) / 2;
+    for (const id of members) {
+      position.set(id, { x: snap(columnNumbers.indexOf(column) * COLUMN_WIDTH), y: snap(y) });
+      y += (height.get(id) ?? DEFAULT_HEIGHT) + ROW_GAP;
+    }
   }
 
   return nodes.map((node) => ({ ...node, position: position.get(node.id) ?? node.position }));

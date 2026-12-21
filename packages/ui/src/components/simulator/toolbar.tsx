@@ -4,7 +4,10 @@ import { type GateType, gateCatalog } from "../../node-types";
 import { GateSymbol } from "../nodes/base/gate-symbol";
 
 const sections: { title: string; gates: GateType[] }[] = [
-  { title: "Inputs & outputs", gates: ["toggleNode", "pushNode", "outputNode", "busInputNode", "busOutputNode"] },
+  {
+    title: "Inputs & outputs",
+    gates: ["toggleNode", "pushNode", "constNode", "outputNode", "busInputNode", "busOutputNode"],
+  },
   {
     title: "Logic gates",
     gates: ["buffGate", "notGate", "andGate", "nandGate", "orGate", "norGate", "xorGate", "xnorGate"],

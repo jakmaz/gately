@@ -68,7 +68,7 @@ function nextMemory(type: string, inputs: boolean[], memory: Memory): Memory {
   }
 }
 
-const SOURCE_NODE_TYPES = new Set(["toggleNode", "pushNode", "busInputNode", "clockNode", "tickNode"]);
+const SOURCE_NODE_TYPES = new Set(["toggleNode", "pushNode", "busInputNode", "clockNode", "tickNode", "constNode"]);
 
 function parseHandleIndex(handle: string | null, prefix: "input" | "output") {
   if (!handle || handle === prefix) return 0;

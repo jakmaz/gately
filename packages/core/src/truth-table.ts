@@ -25,7 +25,7 @@ export function computeRows(nodes: Node<GateNodeProps>[], edges: Edge[], termina
 
   // Start every gate from a cleared state so rows do not depend on what the circuit last did.
   const cleared = nodes.map((node) =>
-    INPUT_NODE_TYPES.has(node.type ?? "")
+    INPUT_NODE_TYPES.has(node.type ?? "") || node.type === "constNode"
       ? node
       : { ...node, data: { ...node.data, state: false, inputs: undefined, outputs: undefined, memory: undefined } },
   );
